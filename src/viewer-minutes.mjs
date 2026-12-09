@@ -1,6 +1,8 @@
 import { buildMinutes } from './minutes.mjs';
+import { publicSpeech } from './silence-filter.mjs';
 
 const cache = new WeakMap();
+const listCache = new WeakMap();
 export function viewerMinutesRegistry(registry) {
   return { minuteList: () => viewerMinuteList(registry), minutes: id => viewerMinutes(registry, id) };
 }
@@ -12,12 +14,31 @@ export function viewerMinuteList(registry) {
   const meetings = new Map(); const owners = new Map();
   for (const row of registry.db.prepare('SELECT session_id,broadcast_id FROM broadcast_sessions').all())
     owners.set(row.session_id, [...owners.get(row.session_id) ?? [], row.broadcast_id]);
-  for (const row of registry.db.prepare("SELECT session_id,count(*) AS total,min(start_ms) AS first,"
-    + "max(json_extract(document,'$.end_ms')) AS last FROM segments WHERE json_extract(document,'$.ai_corrected')=1 "
-    + "AND trim(coalesce(json_extract(document,'$.corrected_text'),''))<>'' GROUP BY session_id,json_extract(document,'$.timeline_epoch')").all()) {
+  let sessions = listCache.get(registry);
+  if (!sessions) listCache.set(registry, sessions = new Map());
+  const corrected = "json_extract(document,'$.ai_corrected')=1 AND trim(coalesce(json_extract(document,'$.corrected_text'),''))<>''";
+  const read = registry.db.prepare('SELECT document FROM segments WHERE session_id=? AND ' + corrected);
+  for (const row of registry.db.prepare('SELECT session_id,count(*) AS total,sum(version) AS versions,max(rowid) AS last FROM segments WHERE '
+    + corrected + ' GROUP BY session_id').all()) {
+    const revision = [row.total,row.versions,row.last].join('/');
+    let stats = sessions.get(row.session_id);
+    if (stats?.revision !== revision) {
+      const epochs = new Map(); let count = 0;
+      for (const entry of read.iterate(row.session_id)) {
+        const segment = JSON.parse(entry.document);
+        if (!publicSpeech(segment)) continue;
+        count++;
+        const epoch = segment.timeline_epoch ?? 0;
+        const range = epochs.get(epoch) ?? { first: Infinity, last: 0 };
+        range.first = Math.min(range.first,segment.start_ms); range.last = Math.max(range.last,segment.end_ms);
+        epochs.set(epoch,range);
+      }
+      const duration = [...epochs.values()].reduce((sum,range) => sum + Math.max(0,range.last-range.first),0);
+      sessions.set(row.session_id, stats = { revision, count, duration });
+    }
     for (const id of owners.get(row.session_id) ?? []) {
       const meeting = meetings.get(id) ?? { count: 0, duration: 0 }; meetings.set(id, meeting);
-      meeting.count += row.total; if (row.last > row.first) meeting.duration += row.last - row.first;
+      meeting.count += stats.count; meeting.duration += stats.duration;
     }
   }
   return registry.minuteList().filter(summary => registry.get(summary.id)?.test_run !== true).map(summary => {

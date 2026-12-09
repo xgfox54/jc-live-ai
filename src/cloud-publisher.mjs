@@ -178,8 +178,10 @@ export class CloudPublisher {
           && !this.control.outbox(summary.id)) {
           // The index lists the summary kept with each published archive. A meeting length added or changed since then is taken
           // into that summary; the archive itself is unchanged and is not sent again.
-          if (previous.summary.duration_ms !== summary.duration_ms)
-            this.remember(summary.id, { ...previous, summary: { ...previous.summary, duration_ms: summary.duration_ms } });
+          if (previous.summary.duration_ms !== summary.duration_ms || previous.summary.segment_count !== summary.segment_count) {
+            this.remember(summary.id, { ...previous, summary: { ...previous.summary, duration_ms: summary.duration_ms, segment_count: summary.segment_count } });
+            changed = true;
+          }
           this.archiveDirty.delete(summary.id); continue;
         }
         if (this.archiveOnly && finalReadiness(this.registry, summary.id, this.getCorrectionAI?.() ?? {}, this.now()) !== 'ready') continue;
@@ -194,7 +196,7 @@ export class CloudPublisher {
             this.registry.get(summary.id)?.agenda, row => row.text, (row, text) => ({ ...row, text }));
           // The list is read before the pass and can still show a meeting that ended while earlier archives were sent;
           // the document is rebuilt now, so the index entry takes its status from the document (2026-11-13).
-          const sent = { ...summary, status: document.status, updated_ms: document.updated_ms };
+          const sent = { ...summary, status: document.status, updated_ms: document.updated_ms, segment_count: document.segment_count };
           outcome = await this.deliver(summary.id, { kind: 'minutes', document, segments }, signal,
             { summary: sent, sent_ms: this.now(), segment_schema: 3 }, sent.status !== 'in_progress');
         } catch { pendingPhase = 'retry'; continue; }

@@ -145,12 +145,13 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
   const speakerNote = finalReview?.kept ? '전체 발언 구간을 재검토한 결과입니다. 재검토 뒤 새로 공개되거나 바뀐 문장은 다시 검토할 때까지 발언자 미확인으로 둡니다.'
     : finalReview ? '전체 발언 구간을 재검토했습니다. 이름을 뒷받침할 근거가 부족한 구간은 발언자 미확인으로 남깁니다.'
     : active ? '번호는 실시간 분석의 임시 번호입니다. 회의가 끝나면 발언자를 자동으로 재검토합니다.' : '회의가 끝나 발언자 재검토를 기다리고 있습니다.';
+  const waiting = transcript.length ? '아직 요약이 없습니다. 전체 회의 받아쓰기 기록에서 발언을 확인해 주세요.' : '요약할 발언이 아직 없습니다.';
   const chapter = digest ? '### 회의 한줄 요약\n\n' + clean(digest.overview.text) + '\n\n### 주요 논의 사항\n\n'
     + digest.topics.map(topic => '#### ' + clean(topic.title) + '\n\n' + topic.items.map(fact).join('\n')).join('\n\n')
-    : timeline.length ? 'AI 전체 요약을 아직 만들지 않았습니다. 핵심 내용 요약에서 시간순 요약을 확인해 주세요.' : active ? '수집 중입니다. 후보정이 완료된 발언으로 요약을 작성합니다.' : '요약할 발언이 아직 없습니다.';
+    : timeline.length ? 'AI 전체 요약을 아직 만들지 않았습니다. 핵심 내용 요약에서 시간순 요약을 확인해 주세요.' : active ? '수집 중입니다. 후보정이 완료된 발언으로 요약을 작성합니다.' : waiting;
   const keyPoints = timeline.length ? timeline.map(group => '### ' + (value.session_count > 1 ? '세션 ' + group.session_number + ' · ' : '') + time(group.start_ms)
     + (group.title ? ' · ' + group.title : '') + '\n\n' + group.items.map(fact).join('\n')).join('\n\n')
-    : active ? '수집 중입니다. 후보정이 완료된 발언으로 요약을 작성합니다.' : '요약할 발언이 아직 없습니다.';
+    : active ? '수집 중입니다. 후보정이 완료된 발언으로 요약을 작성합니다.' : waiting;
   value.markdown = '# ' + clean(value.title) + '\n\n작성 상태: ' + (active ? '수집·작성 중' : '검토용 초안') + '\n\n'
     + warnings.map(text => '- ' + text).join('\n') + '\n\n## 회의 정보\n\n'
     + [['일시', value.scheduled_at], ['회차', value.meeting_round], ['회의', value.meeting_type], ['소관', value.committee],

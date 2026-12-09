@@ -1,4 +1,5 @@
 import { peopleGlossary } from './people-reference.mjs';
+import { meaningIssue, preservation } from './correction-meaning.mjs';
 import { nonSpeech } from './silence-filter.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpError } from './validate.mjs';
@@ -39,6 +40,8 @@ function numbersChanged(source, candidate) {
 export function correctionIssue(source, candidate) {
   if (numbersChanged(source, candidate) && numbersChanged(spelled(source), spelled(candidate))
     && numbersChanged(spelled(heard(source, candidate)), spelled(candidate))) return 'numbers';
+  const meaning = meaningIssue(source, candidate, amounts);
+  if (meaning) return meaning;
   const trimmed = source.trim();
   return (trimmed.length >= 12 && candidate.length < trimmed.length * .4) || candidate.length > source.length * 2.5 + 40 ? 'length' : null;
 }
@@ -222,7 +225,9 @@ export class CorrectionService {
       : this.store.db.prepare('SELECT rowid,document FROM ai_candidates WHERE broadcast_id=? AND rowid<? ORDER BY rowid DESC LIMIT 50').all(id, before);
     return { items: rows.map(row => {
       const candidate = JSON.parse(row.document); const current = this.store.db.prepare('SELECT version FROM segments WHERE id=?').get(candidate.segment_id);
-      return { ...candidate, stale: candidate.status === 'pending' && current?.version !== candidate.source_version };
+      const pending = candidate.status === 'pending';
+      const issue = pending ? candidate.issue || correctionIssue(candidate.source_text, candidate.text) : candidate.issue;
+      return { ...candidate, issue, stale: pending && current?.version !== candidate.source_version };
     }), before: waiting ? null : rows.at(-1)?.rowid ?? null };
   }
   // Applies the candidates an administrator checked against the recording, warnings included. A candidate whose sentence
@@ -252,7 +257,7 @@ export class CorrectionService {
   }
   async generate(parts, glossary, settings, signal) {
     const input = JSON.stringify({ glossary, segments: parts });
-    const messages = [{ role: 'system', content: instruction }, { role: 'user', content: input }];
+    const messages = [{ role: 'system', content: instruction + ' ' + preservation }, { role: 'user', content: input }];
     let model = settings.model; const text = await this.requestText(messages, settings, signal, used => { model = used; });
     return { corrections: parseCorrections(text, parts), model };
   }
@@ -363,8 +368,13 @@ export class CorrectionService {
     const candidate = this.get('ai_candidates', id);
     if (!candidate) throw new HttpError(404, '후보를 찾지 못했습니다.');
     if (candidate.status !== 'pending') throw new HttpError(409, '이미 검토한 후보입니다.');
+    if (!candidate.issue) {
+      candidate.issue = correctionIssue(candidate.source_text, candidate.text);
+      if (candidate.issue) this.store.db.prepare('UPDATE ai_candidates SET document=? WHERE id=?').run(JSON.stringify(candidate), id);
+    }
     if (candidate.issue && acknowledge !== true) throw new HttpError(409, '변경 경고를 확인하고 원음 확인 항목을 선택해 주세요.');
-    const updated = this.store.correct(candidate.segment_id, { version: candidate.source_version, text: candidate.text, origin: 'ai', candidate_id: id });
+    const updated = this.store.correct(candidate.segment_id, { version: candidate.source_version, text: candidate.text, origin: 'ai', candidate_id: id,
+      ...(Number.isFinite(candidate.request_started_ms) ? { request_started_ms: candidate.request_started_ms, response_ms: candidate.created_ms } : {}) });
     this.store.db.prepare('UPDATE ai_candidates SET document=? WHERE id=?').run(JSON.stringify({ ...candidate, status: 'applied' }), id);
     return updated;
   }
@@ -398,6 +408,7 @@ export class CorrectionService {
   auto() {
     if (this.closed || this.pending || this.externalBusy) return;
     const settings = this.settings(); if (!settings.automatic || !settings.model || (settings.provider !== 'proxy' && this.busy())) return;
+    if (this.startWaitingSummary?.()) return;
     // Candidates generated before automatic application was enabled are published on the next cycle.
     for (const { broadcast_id } of this.store.db.prepare("SELECT DISTINCT broadcast_id FROM ai_candidates WHERE json_extract(document,'$.status')='pending' "
       + "AND json_extract(document,'$.issue') IS NULL").all()) this.applySafe(broadcast_id).catch(error => this.autoApplyFailed(broadcast_id, error));

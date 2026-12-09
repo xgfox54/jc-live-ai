@@ -1,7 +1,7 @@
 import { OfficialPlayer } from './player.mjs';
 import { transcriptNodes } from './transcripts.mjs';
 import { committeeMembers } from './committee-members.mjs';
-import { viewerHealthMessage, TranscriptHistory, mergeTranscriptItems, deliveryMetricsText, meetingStateText, meetingPause, publicItem } from './client-state.mjs';
+import { viewerHealthMessage, transcriptionBusy, TranscriptHistory, mergeTranscriptItems, deliveryMetricsText, meetingStateText, meetingPause, publicItem } from './client-state.mjs';
 import { speakerText } from './speakers.mjs';
 
 const BIG_SIZES = ['small', 'medium', 'large'];
@@ -264,12 +264,11 @@ export class ViewerStage {
     const pending = this.history.items.some(item => item.display_state === 'draft');
     const status = pause && ['processing', 'silent'].includes(health?.status) ? '' : viewerHealthMessage(health);
     note.textContent = [status, meetingStateText(health, pause)].filter(Boolean).join(' ');
-    if (!pause && pending && health?.status === 'ready') note.textContent = '1차 받아쓰기를 표시합니다. AI 후보정이 끝나면 자동으로 바뀝니다.';
+    if (!health?.summary_stage && !pause && pending && health?.status === 'ready') note.textContent = '1차 받아쓰기를 표시합니다. AI 후보정이 끝나면 자동으로 바뀝니다.';
     note.hidden = !note.textContent;
     const metrics = this.element.querySelector('.delivery-metrics');
     metrics.textContent = deliveryMetricsText(health); metrics.hidden = !metrics.textContent;
-    const busy = !pause && (health?.stages?.transcription === 'processing' || health?.stages?.correction === 'processing'
-      || (pending && !['delayed', 'correction_delayed'].includes(health?.status)));
+    const busy = transcriptionBusy(health, pending, pause, this.options.state.status.get(this.stream.stream_id)?.state);
     this.progress.hidden = !busy;
     this.tailProgress.hidden = !busy || Boolean(this.search.value.trim());
   }

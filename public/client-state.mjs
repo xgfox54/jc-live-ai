@@ -2,7 +2,18 @@
 export const clockTime = ms => { const s = Math.floor(ms / 1000); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':'); };
 // "02시간 05분": a meeting's length in the minutes list, in whole minutes.
 export const hoursMinutes = ms => { const minutes = Math.floor(ms / 60_000); return String(Math.floor(minutes / 60)).padStart(2, '0') + '시간 ' + String(minutes % 60).padStart(2, '0') + '분'; };
+const summaryMessages = {
+  awaiting_text: '요약에 사용할 후보정 문장을 기다립니다.', queued: '회의록 요약을 시작할 차례입니다.',
+  waiting_resource: '다른 작업이 끝나면 회의록 요약을 시작합니다.', summarizing: '발언을 묶어 시간순 요약을 작성하고 있습니다.',
+  composing: '시간순 요약을 바탕으로 전체 회의 요약을 작성하고 있습니다.', saved: '전체 회의 요약을 저장했습니다.',
+  notes_saved: '시간순 요약을 저장했습니다. 전체 요약은 아직 없습니다.', paused: '관리자가 회의록 요약을 일시 중지했습니다.',
+  retry: '요약 작업에 실패해 다시 시도할 차례를 기다립니다.', manual: '자동 요약을 실행할 수 없습니다. 관리자 설정을 확인해 주세요.'
+};
 export function viewerHealthMessage(health, now = Date.now()) {
+  if (health?.summary_stage && summaryMessages[health.summary_stage]) {
+    const correction = ['processing', 'delayed'].includes(health.stages?.correction) ? ' 일부 문장은 후보정을 기다립니다.' : '';
+    return '받아쓰기가 끝났습니다. ' + summaryMessages[health.summary_stage] + correction;
+  }
   if (health?.stages?.ingestion === 'stopped' && health.stages.transcription === 'stopped'
     && health.status === 'correction_delayed')
     return '방송 기록 수집이 종료되었습니다. 일부 문장은 AI 후보정을 기다리고 있습니다.';
@@ -21,6 +32,11 @@ export function viewerHealthMessage(health, now = Date.now()) {
     case 'stopped': return '방송 기록 수집이 종료되었습니다.';
     default: return '';
   }
+}
+
+export function transcriptionBusy(health, pending, pause, state) {
+  if (pause || health?.summary_stage || ['stopped', 'interrupted'].includes(state) || health?.stages?.transcription === 'stopped') return false;
+  return health?.stages?.transcription === 'processing' || (pending && !health?.stages && health?.status === 'processing');
 }
 
 export function publicationConnectionMessage(delivery, publication, received, now = Date.now()) {

@@ -77,6 +77,7 @@ export class LiveCorrection {
     const glossary = this.glossary(this.registry.get(broadcastId), field);
     const messages = correctionPrompt({ style: 'minutes', committee: glossary.committee, glossary: glossary.text, context: this.context(segment),
       segments: [{ id: 'S0', text: segment.raw_text }] });
+    base.request_started_ms = this.now();
     const { text, model } = await this.request(messages, settings);
     if (this.closed) return;
     const latest = current();

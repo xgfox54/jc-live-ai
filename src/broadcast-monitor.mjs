@@ -1,4 +1,5 @@
 import { createLiveProbe } from './live-probe.mjs';
+import { agendaPrompt } from './agenda-prompt.mjs';
 import { viewerStream } from './viewer.mjs';
 import { HttpError } from './validate.mjs';
 import { sampleSound, WATCH_MS } from './recess-watch.mjs';
@@ -200,7 +201,8 @@ export class BroadcastMonitor {
     if (this.store.streams().some(other => other.stream_id !== stream.stream_id && this.active(other.stream_id)
       && ((stream.video_id && other.video_id === stream.video_id) || (stream.broadcast_id && other.broadcast_id === stream.broadcast_id))))
       throw new HttpError(409, '같은 방송을 다른 슬롯에서 수집하고 있습니다.');
-    const state = this.scheduler.start(stream);
+    const record = stream.auto_discovered && stream.broadcast_id && !stream.prompt ? this.registry?.get(stream.broadcast_id) : null;
+    const state = this.scheduler.start(record ? { ...stream, prompt: agendaPrompt(record) } : stream);
     this.minutes?.attach(stream, state);
     const source = options.automatic ? { ...stream, auto_record: true } : stream;
     if (options.automatic) this.owned.set(stream.stream_id, state.session_id);

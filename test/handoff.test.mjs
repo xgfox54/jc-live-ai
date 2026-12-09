@@ -60,6 +60,48 @@ test('segments recorded after a handover are shown on the video clock', () => {
   assert.deepEqual([viewerSegment({ ...row, video_offset_ms: null }).start_ms], [20000]);
 });
 
+test('handoff enforces the byte limit before storage and validates JSON objects', async () => {
+  const key = 'a'.repeat(64);
+  const send = (body, headers = {}) => handoffRequest(new Request('https://example.test/api/handoff?video=abcdefghijk', {
+    method: 'POST', headers: { 'X-JC-Handoff-Key': key, ...headers }, body
+  }), { JC_SYNC_SECRET: key });
+  assert.equal((await send('{}', { 'Content-Length': '2000001' })).status, 413);
+  assert.equal((await send('가'.repeat(666667))).status, 413);
+  assert.equal((await send('null')).status, 400);
+});
+
+test('the handoff client restricts authenticated requests to the configured endpoint', async t => {
+  const client = new Handoff({ config: {} });
+  client.settings = { endpoint: 'https://example.test/api/handoff', secret: 'a'.repeat(64) };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true }));
+  await client.request('abcdefghijk');
+  await client.request('abcdefghijk', { type: 'rows', rows: [] });
+  for (const call of fetchMock.mock.calls) assert.equal(call.arguments[1].redirect, 'error');
+});
+
+test('handoff resumes an acknowledged batch and sends later edits once', async () => {
+  const store = new Store(':memory:');
+  try {
+    const handoff = new Handoff({ config: {}, store });
+    const input = { session_id: 'session', stream_id: 'ch0', start_ms: 0, end_ms: 1000, raw_text: '회의를 시작합니다.' };
+    const row = store.segment(input);
+    handoff.prepareChanges();
+    const stream = { video_id: 'abcdefghijk', broadcast_id: 'meeting' };
+    const sent = [];
+    handoff.request = async () => { throw new Error('Offline'); };
+    const flush = client => client.sendChanges(stream, input, store.db.prepare('SELECT max(revision) AS n FROM handoff_changes').get().n);
+    await assert.rejects(flush(handoff), /Offline/);
+    handoff.request = async (_, data) => sent.push(...data.rows.map(r => r.segment.version));
+    await flush(handoff);
+    const resumed = new Handoff({ config: {}, store });
+    resumed.prepareChanges(); resumed.request = handoff.request;
+    await flush(resumed);
+    store.correct(row.segment_id, { version: 1, text: '회의를 시작합니다.', origin: 'manual' });
+    await flush(resumed); await flush(resumed);
+    assert.deepEqual(sent, [1,2]);
+  } finally { store.close(); }
+});
+
 test('handoff sends an unchanged position once and retries a failed send', async () => {
   const stream = { stream_id: 'ch0', video_id: 'abcdefghijk', broadcast_id: 'b'.repeat(64) };
   const session = { session_id: 's1', stream_id: 'ch0', video_id: stream.video_id, state: 'stopped',
@@ -107,4 +149,37 @@ test('one handoff request stores sentences and the position together', async () 
     // Sentences alone are answered without a position, as before
     assert.equal((await (await send({ type: 'rows', rows: [] })).json()).checkpoint, undefined);
   } finally { sql.close(); }
+});
+
+test('the position travels with the last sentences of the running session; an older Worker gets it separately', async () => {
+  const store = new Store(':memory:');
+  try {
+    const stream = { stream_id: 'ch0', video_id: 'abcdefghijk', broadcast_id: 'b'.repeat(64) };
+    const session = { session_id: 's1', stream_id: 'ch0', video_id: stream.video_id, state: 'running',
+      timeline_epoch: 0, total_gap_s: 0, video_offset_ms: 600000, audio_processed_until: 30000 };
+    store.saveStream({ ...stream, name: '회의', page_url: '' });
+    // Given an earlier session and the running session of one broadcast, each with a new sentence
+    const handoff = new Handoff({ config: {}, store, scheduler: { states: () => [session] },
+      registry: { forSession: () => stream.broadcast_id, sessions: () => [session, { session_id: 's0' }] } });
+    handoff.settings = { processor: 'desktop' }; handoff.prepareChanges();
+    store.segment({ session_id: 's0', stream_id: 'ch0', start_ms: 0, end_ms: 1000, raw_text: '앞 구간 발언입니다.' });
+    store.segment({ session_id: 's1', stream_id: 'ch0', start_ms: 0, end_ms: 1000, raw_text: '회의를 시작합니다.' });
+    const sent = []; let accepts = true;
+    handoff.request = async (_, data) => {
+      sent.push([data.type, data.rows?.[0]?.segment.session_id ?? null, data.checkpoint?.video_ms ?? data.video_ms ?? null]);
+      return data.checkpoint && accepts ? { ok: true, checkpoint: data.checkpoint } : { ok: true };
+    };
+    // When the Worker stores the position with the sentences, a round is one request for the running session
+    await handoff.publish(); await handoff.publish();
+    assert.deepEqual(sent, [['rows', 's0', null], ['rows', 's1', 630000]]);
+    // When an older Worker ignores the position, it follows in its own request, once
+    sent.length = 0; accepts = false; session.audio_processed_until = 45000;
+    store.segment({ session_id: 's1', stream_id: 'ch0', start_ms: 1000, end_ms: 2000, raw_text: '다음 발언입니다.' });
+    await handoff.publish(); await handoff.publish();
+    assert.deepEqual(sent, [['rows', 's1', 645000], ['checkpoint', null, 645000]]);
+    // When no sentence changed, the new position goes alone
+    sent.length = 0; accepts = true; session.audio_processed_until = 60000;
+    await handoff.publish();
+    assert.deepEqual(sent, [['checkpoint', null, 660000]]);
+  } finally { store.close(); }
 });

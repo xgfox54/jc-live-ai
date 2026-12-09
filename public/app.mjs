@@ -80,7 +80,14 @@ for (const id of ids) {
     watchChannels(result.ids);
   });
 }
+let activeOnly = false;
+$('#active-filter').addEventListener('click', () => { activeOnly = !activeOnly; renderChoices(); });
 function renderChoices() {
+  const activeStates = ['running', 'draining', 'degraded', 'reconnecting'];
+  const hasActive = ids.some(id => activeStates.includes(state.status.get(id)?.state));
+  if (!hasActive) activeOnly = false;
+  $('#active-filter').hidden = !hasActive;
+  $('#active-filter').setAttribute('aria-pressed', String(activeOnly));
   const names = { running: '전사 중', draining: '전사 마무리 중', stopped: '기록 종료',
     degraded: '전사 지연', interrupted: '전사 중단', reconnecting: '재연결 중' };
   for (const id of ids) {
@@ -90,9 +97,11 @@ function renderChoices() {
     name.textContent = committeeForChannel(id).name;
     const next = upcoming().find(item => item.stream_id === id);
     const planned = next && (next.status === 'live' ? '방송 중 · ' : '방송 예정 · ') + dayLabel(next.date) + ' ' + next.time;
-    const current = state.status.get(id)?.state; const active = ['running', 'draining', 'degraded', 'reconnecting'].includes(current);
+    const current = state.status.get(id)?.state; const active = activeStates.includes(current);
+    choice.hidden = activeOnly && !active && !chosen;
     status.textContent = (chosen ? '✓ 시청 선택 · ' : '') + ((active ? names[current] : planned ?? names[current])
-      ?? (stream?.page_url ? '방송 주소 등록됨' : '방송 전 · 수신 대기'));
+      ?? (stream?.page_url ? '방송 주소 등록됨' : '방송 전 · 수신 대기'))
+      + (active && state.health.get(id)?.status === 'correction_delayed' ? ' · 교정 지연' : '');
   }
   $('#selection-count').textContent = selected.length + ' / 2 선택';
   if (loaded) {

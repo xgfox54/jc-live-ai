@@ -26,7 +26,8 @@ let child = null, lastRole = '', stopping = false;
 async function tick() {
   let desktop = null;
   try {
-    const response = await fetch(site + '/api/failover', { headers: { 'X-JC-Laptop-Key': secret }, signal: AbortSignal.timeout(10000) });
+    const response = await fetch(site + '/api/failover', { headers: { 'X-JC-Laptop-Key': secret },
+      redirect: 'error', signal: AbortSignal.timeout(10000) });
     if (response.ok) {
       const data = await response.json();
       if (typeof data.desktop_ready === 'boolean' && Number.isFinite(data.checked_ms) && Math.abs(Date.now() - data.checked_ms) < 20000)
@@ -42,7 +43,7 @@ async function tick() {
   catch (error) { if (!(error instanceof Error)) throw error; }
   if (!active && running) {
     const response = await fetch(engine + '/api/admin/shutdown', { method: 'POST', headers: { Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(5000) });
+      redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error('Standby shutdown HTTP ' + response.status);
   }
   if (active && !running && !child) {
