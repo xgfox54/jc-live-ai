@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { publicationContentHash } from './publication-protocol.mjs';
 import { readViewer, viewerModel, invalidateViewer, memoSnapshot } from './viewer-cache.mjs';
-import { CloudError, publicUpdate, channelId, broadcastId, minutesPage } from './model.mjs';
+import { CloudError, publicUpdate, channelId, broadcastId, minutesPage, CHANNEL_COUNT } from './model.mjs';
 import { selectSnapshotText, snapshotEtag, matchesEtag } from './snapshot-selection.mjs';
 
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
@@ -125,9 +125,9 @@ export async function viewerRequest(request, { storage, runtimeCheck = () => {} 
     }
     const url = new URL(request.url); const route = url.searchParams.get('route') ?? url.pathname.replace(/^\/api\/viewer\/?/, '');
     if (route === 'snapshot' || route === 'segments' || route === 'schedule' || route === 'minutes' || route === 'minutes/') {
-      const ids = (url.searchParams.get('streams') ?? Array.from({ length: 13 }, (_, i) => 'ch' + i).join(',')).split(',').filter(Boolean).map(channelId);
+      const ids = (url.searchParams.get('streams') ?? Array.from({ length: CHANNEL_COUNT }, (_, i) => 'ch' + i).join(',')).split(',').filter(Boolean).map(channelId);
       const texts = (url.searchParams.get('text_streams') ?? ids.join(',')).split(',').filter(Boolean).map(channelId);
-      if (ids.length > 13 || texts.length > 13) fail(400, 'Invalid channels');
+      if (ids.length > CHANNEL_COUNT || texts.length > CHANNEL_COUNT) fail(400, 'Invalid channels');
       ids.splice(0, ids.length, ...new Set(ids)); ids.sort();
       texts.splice(0, texts.length, ...new Set(texts)); texts.sort();
       let stream, before, limit, q;

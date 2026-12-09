@@ -16,6 +16,8 @@ const choices = new Map(); const stages = new Map();
 const withCommittees = values => CHANNELS.map(committee => ({ page_url: '', video_id: null,
   ...values.find(stream => stream.stream_id === committee.stream_id), stream_id: committee.stream_id, name: committee.name }));
 let streams = withCommittees([]); let selected = []; let subscription; let before = {};
+// Channels the answering engine has. An engine from before the plenary channel (ch13) has 13 channels.
+let served = null;
 let delivery; let publication; let loaded = false; let schedule = null;
 let refreshEpoch = 0; let snapshotKey = ''; let snapshotTag = '';
 // While the event stream delivers data (a heartbeat comes every 5 to 10 seconds) the page already has every change, so the
@@ -93,7 +95,7 @@ function renderChoices() {
   for (const id of ids) {
     const { choice, name, status } = choices.get(id); const stream = streams.find(item => item.stream_id === id);
     const chosen = selected.includes(id);
-    choice.disabled = !stream; choice.setAttribute('aria-pressed', String(chosen));
+    choice.disabled = !stream || Boolean(served && !served.has(id)); choice.setAttribute('aria-pressed', String(chosen));
     name.textContent = committeeForChannel(id).name;
     const next = upcoming().find(item => item.stream_id === id);
     const planned = next && (next.status === 'live' ? '방송 중 · ' : '방송 예정 · ') + dayLabel(next.date) + ' ' + next.time;
@@ -170,6 +172,7 @@ async function refresh({ signal = subscription?.signal } = {}) {
   const snapshot = await response.json();
   if (epoch !== refreshEpoch || requestSignal.aborted) return;
   snapshotKey = key; snapshotTag = response.headers.get('etag') ?? ''; snapshotEngine = snapshot.engine;
+  served = new Set(snapshot.streams.map(stream => stream.stream_id));
   streams = withCommittees(snapshot.streams); before = snapshot.before; delivery = snapshot.delivery; publication = snapshot.publication; state.reset(snapshot); loaded = true;
   showEngine(snapshot.engine); useSchedule(snapshot.schedule);
   // Events the stream delivered after this snapshot was built are applied again. A snapshot older than the kept events
@@ -181,7 +184,12 @@ async function refresh({ signal = subscription?.signal } = {}) {
   for (const event of newer) if (['segment', 'live-segment'].includes(event.kind)) state.livePending.delete(event.payload.stream_id);
   for (const event of newer) if (state.apply(event)) onEvent(event);
   reconcile(); renderChoices();
-  } catch (error) { if (epoch === refreshEpoch) throw error; }
+  } catch (error) {
+    // An engine without a chosen channel refuses it (HTTP 400, for example after a switch to an older engine). The choice is
+    // dropped and the channels are read again.
+    if (error.status === 400 && key && epoch === refreshEpoch) { selected = []; served = null; reconcile(); return refresh({ signal }); }
+    if (epoch === refreshEpoch) throw error;
+  }
 }
 function onEvent(event) {
   if (['segment', 'live-segment'].includes(event.kind) && event.payload.ai_corrected === true) alerts.inspect(event.payload);
@@ -221,7 +229,7 @@ async function connect() {
     pollSnapshots({ interval: liveTransport.recoveryInterval, maxInterval: liveTransport.recoveryInterval, signal, connection: () => {}, refresh,
       hidden: () => document.visibilityState === 'hidden', skip: () => streamAlive() && Date.now() - snapshotAt < SNAPSHOT_CHECK_MS });
     // A 'reset' answer means the server cannot continue from the last event; the kept events no longer match its snapshot.
-    subscribe({ api, state, ids, signal, recent, refresh: () => { recent.clear(); return refresh({ signal }); },
+    subscribe({ api, state, signal, recent, refresh: () => { recent.clear(); return refresh({ signal }); },
       received: () => { streamAt = Date.now(); }, changed: onEvent,
       connection: value => { $('#connection').textContent = value === '연결됨' ? '' : '다시 연결하는 중입니다'; }
     }).catch(() => { if (!signal.aborted) { message('연결이 끊겼습니다. 다시 연결해 주세요.'); $('#retry').hidden = false; } });

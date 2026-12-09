@@ -27,7 +27,9 @@ export async function handoffRequest(request, env) {
     typeof secret === 'string' && secret.length === 64 && timingSafeEqual(Buffer.from(key), Buffer.from(secret))))
     return new Response(null, { status: 403 });
   const url = new URL(request.url), video = url.searchParams.get('video');
-  if (!/^[A-Za-z0-9_-]{11}$/.test(video ?? '')) return new Response(null, { status: 400 });
+  // A YouTube video ID, or the broadcast ID of a council HLS meeting (rows only: HLS has no shared source clock).
+  if (!/^(?:[A-Za-z0-9_-]{11}|[a-f0-9]{64})$/.test(video ?? '')) return new Response(null, { status: 400 });
+  const broadcastKey = video.length === 64;
   if (request.method !== 'GET' && request.method !== 'POST') return new Response(null, { status: 405 });
   const data = request.method === 'POST' ? await readHandoff(request) : null;
   if (data instanceof Response) return data;
@@ -48,7 +50,7 @@ export async function handoffRequest(request, env) {
     if (!Array.isArray(data.rows) || data.rows.length > 100 || data.rows.some(row =>
       !row?.segment || !row.session || row.segment.session_id !== row.session.session_id ||
       typeof row.segment.segment_id !== 'string' || row.segment.segment_id.length > 80 ||
-      !Number.isInteger(row.segment.version) || !/^[a-f0-9]{64}$/.test(row.broadcast_id ?? '')))
+      !Number.isInteger(row.segment.version) || !/^[a-f0-9]{64}$/.test(row.broadcast_id ?? '') || (broadcastKey && row.broadcast_id !== video)))
       return new Response(null, { status: 400 });
     // The desktop sends its position with the last sentences of a round (2026-11-26): one request, one batch for both.
     // The answer names the stored position, so a sender knows that this Worker took it. A position that is not valid is

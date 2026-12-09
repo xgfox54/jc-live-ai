@@ -1,6 +1,7 @@
 import { councilHtml, parseCouncilDirectory, councilCandidate, youtubeDirectory, DIRECTORY_URLS, CHANNEL } from './official-directory.mjs';
 import { viewerStream } from './viewer.mjs';
 import { matchCommittee } from './committees.mjs';
+import { GENERAL_CHANNEL, PLENARY_CHANNEL } from '../public/committees.mjs';
 
 export class BroadcastDiscovery {
   constructor(context) {
@@ -69,6 +70,11 @@ export class BroadcastDiscovery {
         this.store.event('stream', { stream_id: stream.stream_id, deleted: true });
       } else seen.add(key);
     }
+    // A plenary session assigned to channel 0 before the plenary channel existed moves there while both channels are idle,
+    // whatever the phase of its broadcast; its earlier sessions keep channel 0.
+    const general = this.store.streams().find(item => item.stream_id === GENERAL_CHANNEL.stream_id);
+    const waiting = general?.auto_discovered && general.broadcast_id ? this.registry.get(general.broadcast_id) : null;
+    if (waiting && !waiting.completed && matchCommittee(waiting).stream_id === PLENARY_CHANNEL.stream_id) this.movePlenary(general, this.store.streams());
     const records = this.registry.list().filter(item => !item.suspended && !item.completed && ['live', 'waiting'].includes(item.phase))
       .sort((a, b) => (a.phase === 'live' ? -1 : 1) - (b.phase === 'live' ? -1 : 1));
     for (const record of records) {
@@ -77,6 +83,10 @@ export class BroadcastDiscovery {
       const streams = this.store.streams();
       const existing = streams.find(stream => stream.broadcast_id === record.id || (record.video_id && stream.video_id === record.video_id));
       if (existing) {
+        // A plenary session assigned to channel 0 before the plenary channel existed moves there while both channels are idle.
+        // Its earlier sessions keep channel 0.
+        if (existing.stream_id === GENERAL_CHANNEL.stream_id && committee.stream_id === PLENARY_CHANNEL.stream_id && existing.auto_discovered
+          && this.movePlenary(existing, streams)) continue;
         if (existing.stream_id !== committee.stream_id) { this.registry.save({ ...record, queued: true, queue_reason: '같은 방송이 다른 위원회 채널에 등록되어 있습니다. 기존 등록을 확인해 주세요.' }); continue; }
         if (!existing.broadcast_id) this.store.saveStream({ ...existing, broadcast_id: record.id });
         // The official page can replace its YouTube video (a removed or restarted stream); follow the current one when idle.
@@ -118,6 +128,20 @@ export class BroadcastDiscovery {
   }
   setEnabled(enabled) {
     this.controller?.abort(); return this.registry.setEnabled(enabled);
+  }
+  movePlenary(existing, streams) {
+    const target = streams.find(item => item.stream_id === PLENARY_CHANNEL.stream_id);
+    const ids = [existing.stream_id, PLENARY_CHANNEL.stream_id];
+    if ((target && target.kind !== 'pending') || ids.some(id => this.monitor.active(id) || this.monitor.pending.has(id))) return false;
+    for (const id of ids) this.monitor.invalidate(id);
+    const moved = { ...existing, stream_id: PLENARY_CHANNEL.stream_id, name: PLENARY_CHANNEL.name, committee_id: PLENARY_CHANNEL.id };
+    const freed = { stream_id: GENERAL_CHANNEL.stream_id, name: GENERAL_CHANNEL.name, committee_id: GENERAL_CHANNEL.id,
+      kind: 'pending', approved: false, auto_start: false, page_url: '', video_id: null };
+    this.store.saveStream(moved); this.store.event('stream', viewerStream(moved));
+    this.store.saveStream(freed); this.store.event('stream', viewerStream(freed));
+    const record = this.registry.get(existing.broadcast_id);
+    if (record) this.registry.save({ ...record, stream_id: moved.stream_id, queued: false, queue_reason: null });
+    return true;
   }
   async close() { this.closed = true; clearInterval(this.timer); this.controller?.abort(); await this.pending; }
 }

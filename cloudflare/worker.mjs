@@ -1,8 +1,9 @@
+import { timingSafeEqual } from 'node:crypto';
 import { syncRequest, viewerRequest } from '../web/lib/http-core.mjs';
 import { CloudError, minutesSummary } from '../web/lib/model.mjs';
 import { D1Store } from './d1-store.mjs';
 import { proxyLive } from './live-proxy.mjs';
-import { priorityControl, protectedArchive, archiveViewer } from './priority-routing.mjs';
+import { priorityControl, protectedArchive, archiveViewer, laptopArchive } from './priority-routing.mjs';
 import { handoffRequest } from './handoff.mjs';
 
 const stores = new WeakMap();
@@ -13,6 +14,13 @@ const securityHeaders = {
   'Cache-Control': 'no-store',
 };
 const error = (message, status) => Response.json({ error: message }, { status, headers: securityHeaders });
+// The standby laptop's publication key (secret JC_LAPTOP_SYNC_SECRET). Requests with it are stored under laptop/.
+export function laptopPublisher(request, env) {
+  const secret = env.JC_LAPTOP_SYNC_SECRET;
+  if (!/^[a-f0-9]{64}$/.test(secret ?? '') || secret === env.JC_SYNC_SECRET) return false;
+  const received = Buffer.from(request.headers.get('authorization') ?? ''); const expected = Buffer.from('Bearer ' + secret);
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
 
 export function archiveOnly(value) {
   if (!value.publication) throw new CloudError(400, 'Publication protocol required', 'invalid');
@@ -44,12 +52,13 @@ export async function handleRequest(request, env) {
   // One wrapper pair per database keeps the viewer model cache, which is keyed by the storage object.
   if (!stores.has(env.DB)) {
     const store = new D1Store(env.DB);
-    stores.set(env.DB, { sync: protectedArchive(store), viewer: archiveViewer(store, minutesSummary) });
+    stores.set(env.DB, { sync: protectedArchive(store), laptop: laptopArchive(store), viewer: archiveViewer(store, minutesSummary) });
   }
   const storage = stores.get(env.DB);
-  const response = sync
-    ? await syncRequest(request, { storage: storage.sync, secret: env.JC_SYNC_SECRET, publisherId: env.JC_PUBLISHER_ID, validate: archiveOnly })
-    : await viewerRequest(request, { storage: storage.viewer });
+  // The laptop's documents have their own publisher identity; ownership and revisions are still checked per document.
+  const response = !sync ? await viewerRequest(request, { storage: storage.viewer })
+    : laptopPublisher(request, env) ? await syncRequest(request, { storage: storage.laptop, secret: env.JC_LAPTOP_SYNC_SECRET, validate: archiveOnly })
+      : await syncRequest(request, { storage: storage.sync, secret: env.JC_SYNC_SECRET, publisherId: env.JC_PUBLISHER_ID, validate: archiveOnly });
   const headers = new Headers(response.headers);
   for (const [key, value] of Object.entries(securityHeaders)) if (!headers.has(key)) headers.set(key, value);
   headers.delete('Vercel-CDN-Cache-Control');

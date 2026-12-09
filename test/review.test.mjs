@@ -234,7 +234,7 @@ test('file import validates source approval, extension and size before decoding'
   const f = fixture(t); let decoding = 0;
   const context = { ...f, inputs: { isActive: () => false, start: async () => { decoding++; } }, minutes: { attach: (stream, session) => f.registry.attach(stream, session) } };
   const req = data => { const iterable = (async function* () { yield data; })(); iterable.headers = {}; return iterable; };
-  for (const query of ['stream=ch1&name=fixture.wav', 'stream=ch13&name=fixture.wav&approved=1', 'stream=ch1&name=fixture.exe&approved=1'])
+  for (const query of ['stream=ch1&name=fixture.wav', 'stream=ch14&name=fixture.wav&approved=1', 'stream=ch1&name=fixture.exe&approved=1'])
     await assert.rejects(importAudio(context, req(Buffer.alloc(10)), new URL('http://localhost/?' + query)), error => error.status === 400);
   const oversized = req(Buffer.alloc(0)); oversized.headers['content-length'] = 300 * 1024 * 1024;
   await assert.rejects(importAudio(context, oversized, new URL('http://localhost/?stream=ch2&name=fixture.wav&approved=1')), error => error.status === 413);
