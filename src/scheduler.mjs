@@ -254,6 +254,8 @@ export class Scheduler {
               ...(main_text !== recognized_text ? { recognized_text } : {}),
               live_preview: Boolean(main_text), preview_updated_ms: Date.now(),
               ready_ms: Date.now(), audio_received_ms: job.received_ms, timestamp_quality: 'chunk-envelope',
+              queue_ms: Math.max(0, started - job.enqueued_ms), inference_ms: result.inference_ms,
+              recognition_wait_ms: job.recognition_wait_ms ?? 0,
               latency_ms: Date.now() - job.received_ms + job.unique_s * 1000, ...evidence });
             if (job.epoch === c.timeline_epoch) c.last_speech_segment_end = job.end_ms;
           }

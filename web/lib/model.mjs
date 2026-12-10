@@ -113,6 +113,8 @@ const latencySummary = value => { const s = obj(value); return { avg_ms: num(s.a
 function publicHealth(value) {
   const s = obj(value); const stages = obj(s.stages);
   return { stream_id: channelId(s.stream_id),
+    ...(s.summary_stage ? { summary_stage: choice(s.summary_stage, ['awaiting_text', 'queued', 'waiting_resource', 'summarizing',
+      'composing', 'saved', 'notes_saved', 'paused', 'retry', 'manual']) } : {}),
     status: choice(s.status, ['waiting', 'silent', 'processing', 'correction_delayed', 'delayed', 'ready', 'stopped']),
     stage: optional(s.stage, value => choice(value, ['ingestion', 'transcription', 'correction', 'publication'])),
     last_received_ms: optional(s.last_received_ms, num), last_processed_ms: optional(s.last_processed_ms, num),

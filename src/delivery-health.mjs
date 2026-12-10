@@ -41,9 +41,11 @@ function segmentHealth(store, sessionId) {
 
 // Time from the start of a recognized audio chunk to its first text and to its first AI correction, over the newest
 // 40 rows of the session. Only numeric timing fields are read; text never leaves this function.
-function recentLatency(store, sessionId, now) {
+function recentLatency(store, sessionId, now, admin) {
   const rows = store.db.prepare(`SELECT id, json_extract(document,'$.latency_ms') AS latency_ms,
-    json_extract(document,'$.ready_ms') AS ready_ms, json_extract(document,'$.audio_received_ms') AS received_ms
+    json_extract(document,'$.ready_ms') AS ready_ms, json_extract(document,'$.audio_received_ms') AS received_ms,
+    json_extract(document,'$.queue_ms') AS queue_ms,json_extract(document,'$.inference_ms') AS inference_ms,
+    json_extract(document,'$.recognition_wait_ms') AS recognition_wait_ms
     FROM segments WHERE rowid IN (SELECT rowid FROM segments WHERE session_id=? ORDER BY rowid DESC LIMIT 40) ORDER BY rowid DESC`).all(sessionId);
   const created = new Map(rows.length ? store.db.prepare(`SELECT segment_id, min(json_extract(document,'$.created_ms')) AS created_ms
     FROM corrections WHERE segment_id IN (${rows.map(() => '?').join(',')}) AND json_extract(document,'$.origin')='ai'
@@ -55,7 +57,23 @@ function recentLatency(store, sessionId, now) {
     if (now - ready <= LATENCY_WINDOW_MS) draft.push(latency);
     if (fixed !== null && fixed >= ready && now - fixed <= LATENCY_WINDOW_MS) corrected.push(latency + fixed - ready);
   }
-  return { latency: draft.length || corrected.length ? { window_ms: LATENCY_WINDOW_MS, draft: summarize(draft), corrected: summarize(corrected) } : null,
+  let phases;
+  if (admin) {
+    const recent = rows.filter(row => Number.isFinite(row.ready_ms) && now - row.ready_ms <= LATENCY_WINDOW_MS);
+    const values = { queue_ms: [], inference_ms: [], recognition_wait_ms: [], correction_wait_ms: [], correction_request_ms: [] };
+    const first = store.db.prepare("SELECT document FROM corrections WHERE segment_id=? AND json_extract(document,'$.origin')='ai' ORDER BY id LIMIT 1");
+    for (const row of recent) {
+      for (const key of ['queue_ms','inference_ms','recognition_wait_ms']) if (stamp(row[key]) !== null) values[key].push(row[key]);
+      const change = JSON.parse(first.get(row.id)?.document ?? 'null');
+      if (Number.isFinite(change?.request_started_ms) && change.request_started_ms >= row.ready_ms && change.response_ms >= change.request_started_ms) {
+        values.correction_wait_ms.push(change.request_started_ms - row.ready_ms);
+        values.correction_request_ms.push(change.response_ms - change.request_started_ms);
+      }
+    }
+    phases = Object.fromEntries(Object.entries(values).map(([key, samples]) => [key, samples.length
+      ? { ...summarize(samples), p95_ms: samples.sort((a,b) => a-b)[Math.ceil(samples.length * .95)-1] } : null]));
+  }
+  return { phases, latency: draft.length || corrected.length ? { window_ms: LATENCY_WINDOW_MS, draft: summarize(draft), corrected: summarize(corrected) } : null,
     last_speech_ms: stamp(rows[0]?.received_ms) };
 }
 
@@ -88,7 +106,7 @@ export function deliveryHealth(context, ids, { now = Date.now(), states, admin =
       || (processingAge !== null && processingAge > processLimit)));
     const correctionDelayed = facts.pending.length > 0 && pendingAge !== null && pendingAge > correctionLimit;
     const silent = active && last_processed_ms !== null && state?.last_processing_result === 'silent';
-    const timing = active && state.session_id ? recentLatency(store, state.session_id, now) : { latency: null, last_speech_ms: null };
+    const timing = active && state.session_id ? recentLatency(store, state.session_id, now, admin) : { latency: null, last_speech_ms: null };
     const backlog_ms = active ? Math.max(0, Math.round((state.audio_received_until ?? 0) - (state.audio_processed_until ?? 0))) : null;
     const stages = {
       ingestion: inputDelayed ? 'delayed' : !active ? 'stopped' : last_received_ms === null ? 'waiting' : 'ready',
@@ -112,9 +130,11 @@ export function deliveryHealth(context, ids, { now = Date.now(), states, admin =
       : status === 'stopped' ? '음성 처리가 종료되었습니다. 저장된 발언을 확인할 수 있습니다.'
       : status === 'ready' ? '최근 음성 처리를 마쳤습니다. 새 발언을 수신하면 표시합니다.'
       : '음성 수신을 기다리고 있습니다. 방송 시작 여부를 확인해 주세요.';
+    const meeting = !active && state?.session_id && context.summaryProgress && context.registry?.forSession(state.session_id);
     return { stream_id, status, stage, message, last_received_ms, last_processed_ms, last_corrected_ms, stages,
+      ...(meeting ? { summary_stage: context.summaryProgress(meeting) } : {}),
       latency: timing.latency, last_speech_ms: timing.last_speech_ms, backlog_ms,
-      ...(admin ? { pending_corrections: facts.pending.length, pending_count_limited: facts.limited,
+      ...(admin ? { phase_timings: timing.phases ?? null, pending_corrections: facts.pending.length, pending_count_limited: facts.limited,
         oldest_pending_age_ms: pendingAge, queue_length: queueLength, inflight,
         alerts: Object.entries(stages).filter(([, value]) => value === 'delayed').map(([name]) => name) } : {}) };
   });

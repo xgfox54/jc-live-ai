@@ -56,6 +56,43 @@ test('strict correction response rejects unknown, duplicate and missing IDs and 
   assert.equal(correctionIssue('100원입니다.', '200원입니다.'), 'numbers');
   assert.equal(correctionIssue('예산안 검토를 요청하는 발언입니다.', '예산'), 'length');
 });
+test('holds changes to decisions, negation, quantities and funding before publication', async t => {
+  for (const [raw, candidate, issue] of [
+    ['이 안건은 가결되었습니다.', '이 안건은 부결되었습니다.', 'decision'],
+    ['추가 예산을 편성하지 않았습니다.', '추가 예산을 편성했습니다.', 'negation'],
+    ['도비 3억 원, 시비 5억 원', '도비 5억 원, 시비 3억 원', 'funding'],
+    ['운영비가 한 1억 2천이에요.', '운영비는 1억 2000만 원입니다.', 'qualifier'],
+    ['참가자는 10명 미만입니다.', '참가자는 10명 이상입니다.', 'qualifier'],
+    ['2천 명입니다.', '2000명입니다.', null],
+    ['한 2천 명입니다.', '약 2000명입니다.', null],
+    ['도비 3억 원과 시비 5억 원', '도비 3억원과 시비 5억원', null]
+  ]) assert.equal(correctionIssue(raw, candidate), issue, raw);
+  const f = fixture(t, () => '이 안건은 부결되었습니다.');
+  f.ai.saveSettings({ model: 'fixture-model', auto_apply_safe: true, automatic: false });
+  const row = f.add('이 안건은 가결되었습니다.');
+  f.ai.start(f.id); await f.ai.pending;
+  const candidate = f.ai.list(f.id).items[0];
+  assert.equal(candidate.issue, 'decision');
+  assert.equal(candidate.status, 'pending');
+  const saved = f.ai.get('ai_candidates', candidate.id);
+  f.store.db.prepare('UPDATE ai_candidates SET document=? WHERE id=?')
+    .run(JSON.stringify({ ...saved, issue: null }), saved.id);
+  assert.equal(f.ai.list(f.id).items[0].issue, 'decision');
+  assert.deepEqual(await f.ai.applySafe(f.id), { applied: 0, skipped: 1 });
+  assert.throws(() => f.ai.apply(saved.id), error => error.status === 409);
+  assert.equal(f.store.snapshot(['ch1']).segments[0].corrected_text, null);
+  assert.equal(f.ai.apply(saved.id, true).raw_text, row.raw_text);
+});
+
+test('only terms in the official meeting agenda reach the recognition prompt', async () => {
+  const { agendaPrompt } = await import('../src/agenda-prompt.mjs');
+  const record = { kind: 'council', agenda: '곶자왈 보전 대책', committee: '환경도시위원회' };
+  assert.match(agendaPrompt(record), /곶자왈/);
+  assert.ok(agendaPrompt(record).split(', ').every(term => record.agenda.replace(/\s/g, '').includes(term.replace(/\s/g, ''))));
+  assert.equal(agendaPrompt({ ...record, kind: 'youtube' }), '');
+  assert.equal(agendaPrompt({ ...record, agenda: '' }), '');
+});
+
 test('generation preserves raw speech, persists candidates and applies only explicit reviewed changes with history', async t => {
   const f = fixture(t); const row = f.add(); f.ai.start(f.id); await f.ai.pending;
   assert.equal(f.ai.jobs()[0].phase, 'completed'); assert.equal(f.calls.length, 1);
@@ -280,4 +317,23 @@ test('a failed automatic application is recorded instead of being ignored', asyn
   f.ai.applySafe = async () => { throw new Error('database is locked'); };
   f.ai.auto(); await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.ai.view().auto_apply.failures, 1); assert.match(f.ai.view().auto_apply.error, /locked/);
+});
+
+test('spacing, range words inside other words and a spaced 지방비 do not hold a correction back', () => {
+  for (const [raw, candidate, issue] of [
+    // 2026-11-24 교육위원회: only the spacing after 안 changed, or a misheard name contained 이상 or 정도.
+    ['확정 그런가 안됐지만 만약에 중고통합이 되는 대안학교가 된다면', '확정은 안 됐지만 만약에 중·고 통합이 되는 대안학교가 된다면', null],
+    ['이 학교인 경우는 너무 교통사정이 안좋아요.', '이 학교는 교통 사정이 너무 안 좋아요.', null],
+    ['더 이상 지뢰하실 분이 안계심으로 상명안건에 대한 지뢰와 답변을', '더 이상 질의하실 분이 안 계시므로 상정안건에 대한 질의와 답변을', null],
+    ['예 채청이 있으므로 이상한 위원님이 수정 동의는 정식 의제로 성립되었습니다', '예, 재청이 있으므로 이정한 위원님의 수정동의는 정식 의제로 성립되었습니다.', null],
+    ['이정안 위원님으로부터 수정도의가 있었습니다', '이정한 위원님으로부터 수정동의가 있었습니다.', null],
+    ['사실은 하는 일은 대동소위하고 어떻게 보면', '하는 일은 대동소이하고, 어떻게 보면', null],
+    ['지방 비매팅도 같이 늘어났다 이런 말씀을 드리겠습니다.', '지방비 매칭도 같이 늘어났다는 말씀을 드리겠습니다.', null],
+    ['그럴 가능성도 없잖아 있다.', '그럴 가능성도 없지 않아 있다.', null],
+    // Negation or a range removed from the sentence still waits for the administrator.
+    ['교통사정이 안 좋아요.', '교통사정이 좋아요.', 'negation'],
+    ['참가자는 80% 이상 넘었습니다.', '참가자는 80% 넘었습니다.', 'qualifier'],
+    ['기간은 3개월 정도입니다.', '기간은 3개월입니다.', 'qualifier'],
+    ['국비 확보에 따른 지방체 매칭 부분이', '국비 확보에 따른 지방비 매칭 부분이', 'funding'],
+  ]) assert.equal(correctionIssue(raw, candidate), issue, raw);
 });

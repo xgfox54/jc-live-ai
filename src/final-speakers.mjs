@@ -395,7 +395,7 @@ export class FinalSpeakerReview {
       started_ms: Date.now(), updated_ms: Date.now() };
     this.review.save('speaker-job:' + id, job); this.ai.externalBusy = true; this.controller = new AbortController(); this.active = id; this.pauseRequested = false;
     this.pending = this.run(id, record, rows, batches, job, settings, this.controller.signal)
-      .finally(() => { this.pending = null; this.active = null; this.ai.externalBusy = false; });
+      .finally(() => { this.pending = null; this.active = null; this.ai.externalBusy = false; this.review.wakeFinal?.(); });
     return job;
   }
   async run(id, record, rows, batches, job, settings, signal) {
@@ -498,6 +498,7 @@ export class FinalSpeakerReview {
   }
   auto() {
     if (this.closed || this.pending || this.ai.pending || this.ai.externalBusy || this.ai.config?.manualMode || !this.ai.settings().automatic) return;
+    if (this.ai.startWaitingSummary?.()) return;
     // Reviews that analyze the recordings wait while a channel is taking in speech.
     if (this.acoustics?.deferred?.()) return;
     for (const record of this.registry.list()) {

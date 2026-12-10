@@ -159,7 +159,17 @@ export class AITools {
       card.append(element('p', status[item.status], 'help'));
       let check;
       if (item.issue) {
-        card.append(element('p', item.issue === 'numbers' ? '숫자가 바뀌었습니다. 원음을 확인해 주세요.' : item.issue === 'hallucination' ? '방송 대기 화면 등에서 생기는 환각 의심 문장이라 공개하지 않았습니다. 실제 발언이면 원음을 확인한 뒤 직접 수정해 주세요.' : item.issue === 'superseded' ? '후보를 만든 뒤 문장이 다시 바뀌어 적용하지 않았습니다.' : '문장 길이가 크게 바뀌었습니다. 원음을 확인해 주세요.'));
+        const warnings = {
+          numbers: '숫자가 바뀌었습니다. 원음을 확인해 주세요.',
+          decision: '의결 결과나 찬반 표현이 바뀌었습니다. 원음을 확인해 주세요.',
+          negation: '부정 표현이 바뀌었습니다. 원음을 확인해 주세요.',
+          qualifier: '수량의 범위나 어림값을 나타내는 표현이 바뀌었습니다. 원음을 확인해 주세요.',
+          funding: '재원 명칭이나 금액의 배분이 바뀌었을 수 있습니다. 원음을 확인해 주세요.',
+          hallucination: '방송 대기 화면 등에서 생기는 환각 의심 문장이라 공개하지 않았습니다. 실제 발언이면 원음을 확인한 뒤 직접 수정해 주세요.',
+          superseded: '후보를 만든 뒤 문장이 다시 바뀌어 적용하지 않았습니다.',
+          length: '문장 길이가 크게 바뀌었습니다. 원음을 확인해 주세요.'
+        };
+        card.append(element('p', warnings[item.issue] ?? '변경 내용을 원음과 비교해 주세요.'));
         const label = element('label', '', 'check'); check = document.createElement('input'); check.type = 'checkbox';
         label.append(check, document.createTextNode('원음과 변경 내용을 확인했습니다.')); card.append(label);
       }
