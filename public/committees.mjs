@@ -1020,8 +1020,10 @@ export const committees = [
     ]
   }
 ];
-// Channel 0 receives official broadcasts that belong to no committee, such as plenary sessions.
+// Channel 0 receives official broadcasts that belong to no committee and are not plenary sessions.
 export const GENERAL_CHANNEL = { id: 'G00', name: '채널0번', stream_id: 'ch0', category: '위원회 외 방송', general: true, members: [] };
-export const CHANNELS = [GENERAL_CHANNEL, ...committees];
+// Plenary sessions have their own channel since 2026-12-09, listed right after channel 0. P00 is an internal ID.
+export const PLENARY_CHANNEL = { id: 'P00', name: '본회의', stream_id: 'ch13', category: '본회의', members: [] };
+export const CHANNELS = [GENERAL_CHANNEL, PLENARY_CHANNEL, ...committees];
 export const CHANNEL_IDS = CHANNELS.map(committee => committee.stream_id);
 export const committeeForChannel = id => CHANNELS.find(committee => committee.stream_id === id);

@@ -38,7 +38,7 @@ button:hover{filter:brightness(.94)}button:disabled{opacity:.65;cursor:not-allow
 .channel-choice strong{overflow-wrap:anywhere;line-height:1.6}.channel-number{font-size:var(--small);color:var(--muted);padding-top:3px}
 .channel-status{grid-column:2;font-size:.8125rem;color:var(--muted);font-weight:600}
 .channel-choice[aria-pressed=true],.admin-channel[aria-pressed=true]{background:var(--line)}
-.general-channel+.channel-choice{grid-column-start:1}
+.general-channel+.channel-choice+.channel-choice{grid-column-start:1}
 .channel-choice:disabled{opacity:1;color:var(--muted);background:var(--bg)}
 .notice-row{display:flex;align-items:center;gap:16px}#notice{min-height:24px;color:var(--orange);overflow-wrap:anywhere;margin:16px 0}
 #connection{font-size:var(--small);color:var(--green)}.empty-view{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--card-radius);padding:80px 24px}

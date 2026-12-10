@@ -95,17 +95,50 @@ export function protectedArchive(storage) {
   };
 }
 
+// A standby laptop publishes ended meetings with its own key while the desktop does not answer (2026-12-09: the desktop
+// was locked all day and no meeting reached the site). Its documents go under laptop/, so they never overwrite a desktop
+// document or advance the desktop's publication revisions.
+export function laptopArchive(storage) {
+  const own = path => 'laptop/' + path;
+  return { read: path => storage.read(own(path)), write: (path, value, etag) => storage.write(own(path), value, etag) };
+}
+const byDate = (a, b) => String(b.scheduled_at).localeCompare(String(a.scheduled_at));
+
 // The desktop publishes its own minutes index, which does not know the restored meeting; viewers see both
-// until the merged desktop record is published.
+// until the merged desktop record is published. Meetings the laptop published are listed when the desktop index does not
+// have them; a desktop document of the same meeting always takes precedence.
 export function archiveViewer(storage, summarize) {
-  return { readView: path => storage.readView(path), saveView: (path, etag, body) => storage.saveView(path, etag, body), async read(path) {
-    const row = await storage.read(path);
-    if (path !== 'site.json' || !row) return row;
-    if (row.value.minutes_index.some(item => item.id === MERGED_MINUTES_ID && item.session_count >= 3)) return row;
-    const saved = await storage.read('minutes/' + RESTORED_MINUTES_ID + '.json');
-    if (!saved) return row;
-    const index = [summarize(saved.value.document), ...row.value.minutes_index.filter(item => item.id !== RESTORED_MINUTES_ID)];
-    index.sort((a, b) => String(b.scheduled_at).localeCompare(String(a.scheduled_at)));
-    return { ...row, etag: row.etag + ':' + saved.etag, value: { ...row.value, minutes_index: index } };
-  } };
+  const laptopPath = path => /^minutes\/[a-f0-9]{64}\.json$/.test(path) ? 'laptop/' + path : null;
+  // Archives read from the laptop rows, by path and etag, so a page copy built from one is stored next to it.
+  const fromLaptop = new Map();
+  return {
+    async readView(path) {
+      const view = await storage.readView(path);
+      if (view || !laptopPath(path) || await storage.exists(path)) return view;
+      return storage.readView(laptopPath(path));
+    },
+    saveView: (path, etag, body) => storage.saveView(fromLaptop.get(path) === etag ? laptopPath(path) : path, etag, body),
+    async read(path) {
+      const row = await storage.read(path);
+      if (path !== 'site.json') {
+        if (row || !laptopPath(path)) return row;
+        const laptop = await storage.read(laptopPath(path));
+        if (laptop?.etag) { fromLaptop.delete(path); fromLaptop.set(path, laptop.etag); while (fromLaptop.size > 64) fromLaptop.delete(fromLaptop.keys().next().value); }
+        return laptop;
+      }
+      let merged = row;
+      if (row && !row.value.minutes_index.some(item => item.id === MERGED_MINUTES_ID && item.session_count >= 3)) {
+        const saved = await storage.read('minutes/' + RESTORED_MINUTES_ID + '.json');
+        if (saved) merged = { ...row, etag: row.etag + ':' + saved.etag, value: { ...row.value, minutes_index:
+          [summarize(saved.value.document), ...row.value.minutes_index.filter(item => item.id !== RESTORED_MINUTES_ID)].sort(byDate) } };
+      }
+      const laptop = await storage.read('laptop/site.json');
+      if (!Array.isArray(laptop?.value?.minutes_index)) return merged;
+      if (!merged) return laptop;
+      const known = new Set(merged.value.minutes_index.map(item => item.id));
+      const added = laptop.value.minutes_index.filter(item => !known.has(item.id));
+      if (!added.length) return merged;
+      return { ...merged, etag: merged.etag + ':' + laptop.etag, value: { ...merged.value, minutes_index: [...merged.value.minutes_index, ...added].sort(byDate) } };
+    }
+  };
 }

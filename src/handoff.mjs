@@ -13,6 +13,9 @@ export function playlistResume(playlist, videoMs) {
   return { index: index - durations.length, video_ms: first + index * duration };
 }
 
+// Shared key of a broadcast: the YouTube video, or the broadcast ID of a council HLS meeting (cloudflare/handoff.mjs).
+export const handoffKey = stream => stream.video_id || (stream.kind === 'council' && stream.broadcast_id) || null;
+
 export function processedPosition(session) {
   if (session.timeline_epoch !== 0 || session.total_gap_s > 0 || !Number.isFinite(session.video_offset_ms) ||
     !Number.isFinite(session.audio_processed_until)) return null;
@@ -72,7 +75,7 @@ export class Handoff {
   // a Worker from before 2026-11-26 ignores the field and answers without a position.
   async sendChanges(stream, session, until, checkpoint = null) {
     const db = this.store.db;
-    const identity = [stream.video_id, stream.broadcast_id, session.session_id];
+    const identity = [handoffKey(stream), stream.broadcast_id, session.session_id];
     let cursor = db.prepare('SELECT revision FROM handoff_ack WHERE video=? AND broadcast=? AND session=?').get(...identity)?.revision ?? 0;
     const changes = db.prepare(`SELECT c.revision,s.rowid AS sequence,s.document FROM handoff_changes c
       JOIN segments s ON s.id=c.segment_id WHERE c.session_id=? AND c.revision>? AND c.revision<=? ORDER BY c.revision LIMIT 60`);
@@ -83,7 +86,7 @@ export class Handoff {
       const rows = batch.map(row => ({ segment: { ...JSON.parse(row.document), sequence: row.sequence },
         session, broadcast_id: stream.broadcast_id }));
       const last = checkpoint !== null && batch.length < 60;
-      const answer = await this.request(stream.video_id, { type: 'rows', rows, ...(last ? { checkpoint } : {}) });
+      const answer = await this.request(handoffKey(stream), { type: 'rows', rows, ...(last ? { checkpoint } : {}) });
       if (last && answer?.checkpoint?.video_ms === checkpoint.video_ms) stored = true;
       cursor = batch.at(-1).revision;
       db.prepare(`INSERT INTO handoff_ack VALUES(?,?,?,?) ON CONFLICT(video,broadcast,session)
@@ -102,7 +105,8 @@ export class Handoff {
   importRows(rows, stream) {
     this.store.transaction(() => {
       for (const row of rows) {
-        const s = row.segment, session = { ...row.session, state: 'stopped' };
+        // handoff_import marks a session collected by the other processor; it is not uploaded back.
+        const s = row.segment, session = { ...row.session, state: 'stopped', handoff_import: true };
         if (s.session_id !== session.session_id) throw new Error('Handoff session mismatch');
         this.store.db.prepare('INSERT OR IGNORE INTO sessions VALUES(?,?,?)').run(session.session_id, stream.stream_id, JSON.stringify(session));
         this.store.db.prepare('INSERT OR IGNORE INTO broadcast_sessions VALUES(?,?)').run(session.session_id, stream.broadcast_id);
@@ -112,13 +116,17 @@ export class Handoff {
     });
   }
   async resume(stream) {
-    if (!this.settings || !stream.video_id) return null;
+    const key = this.settings ? handoffKey(stream) : null;
+    if (!key) return null;
     let after = '', shared = null;
     do {
-      const page = await this.request(stream.video_id, null, after);
-      if (page.checkpoint?.video_id === stream.video_id) shared = page.checkpoint.video_ms;
+      const page = await this.request(key, null, after);
+      if (stream.video_id && page.checkpoint?.video_id === stream.video_id) shared = page.checkpoint.video_ms;
       this.importRows(page.rows, stream); after = page.next;
     } while (after);
+    // A council HLS broadcast has no shared source clock. When the other processor has collected part of the meeting, the
+    // collection continues at the live edge instead of reading the meeting again from its start.
+    if (!stream.video_id) return this.registry.sessions(stream.broadcast_id).some(item => item.handoff_import) ? 'live-edge' : null;
     const local = this.registry.sessions(stream.broadcast_id).filter(s => s.video_id === stream.video_id).map(processedPosition).filter(Number.isFinite);
     const positions = [...local, shared].filter(Number.isFinite);
     return positions.length ? Math.max(...positions) : null;
@@ -129,9 +137,15 @@ export class Handoff {
     this.busy = this.publish().finally(() => { this.busy = null; }); return this.busy;
   }
   async publish() {
-    for (const stream of this.store.streams().filter(s => s.broadcast_id && s.video_id)) {
+    for (const stream of this.store.streams().filter(s => s.broadcast_id && handoffKey(s))) {
       const session = this.scheduler.states().find(s => s.stream_id === stream.stream_id);
-      if (!session || session.video_id !== stream.video_id || this.registry.forSession(session.session_id) !== stream.broadcast_id) continue;
+      if (!session || (session.video_id ?? null) !== (stream.video_id ?? null) || this.registry.forSession(session.session_id) !== stream.broadcast_id) continue;
+      // Council HLS (2026-12-09): the sentences of this processor's sessions go under the broadcast ID, without a position.
+      if (!stream.video_id) {
+        const until = this.store.db.prepare('SELECT max(revision) AS last FROM handoff_changes').get().last ?? 0;
+        for (const item of this.registry.sessions(stream.broadcast_id).filter(item => !item.handoff_import)) await this.sendChanges(stream, item, until);
+        continue;
+      }
       const position = processedPosition(session); if (position === null || position <= 0) continue;
       const until = this.store.db.prepare('SELECT max(revision) AS last FROM handoff_changes').get().last ?? 0;
       // An unchanged position is not sent again. A stopped session used to resend it every 15 seconds until restart,

@@ -29,6 +29,11 @@ export function cloudSettings(config) {
   if (!Number.isSafeInteger(interval_ms) || interval_ms < 60000 || interval_ms > 3600000
     || !Number.isSafeInteger(minutes_interval_ms) || minutes_interval_ms < 60000 || minutes_interval_ms > 3600000)
     throw new Error('Invalid cloud publication interval');
+  // A standby laptop publishes with its own key (publisher 'laptop', stored under laptop/ by the Worker) and only the meetings
+  // from minutes_since on, so it does not send again the archives the desktop has published.
+  if ((value.publisher !== undefined && value.publisher !== 'laptop') || (value.publisher === 'laptop' && !/^\d{4}-\d{2}-\d{2}$/.test(value.minutes_since ?? ''))
+    || (value.minutes_since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(value.minutes_since)))
+    throw new Error('Invalid cloud publication configuration');
   return validatePublicationSettings({ ...value, endpoint: endpoint.href, interval_ms, minutes_interval_ms });
 }
 export class CloudPublisher {
@@ -172,6 +177,9 @@ export class CloudPublisher {
       let pendingPhase;
       for (const summary of summaries) {
         if (!scan && !this.archiveDirty.has(summary.id)) continue;
+        if (this.settings.minutes_since && (!summary.segment_count || !(String(summary.scheduled_at).slice(0, 10) >= this.settings.minutes_since))) {
+          this.archiveDirty.delete(summary.id); continue;
+        }
         const previous = this.known.get(summary.id);
         // An archive identical to the published one is skipped before the readiness check (about 12 ms per meeting).
         if (previous?.segment_schema === 3 && previous.summary.publication_policy === 'ai-corrected-v1' && previous.summary.updated_ms === summary.updated_ms
