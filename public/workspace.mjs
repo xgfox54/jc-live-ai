@@ -23,7 +23,7 @@ export class Workspace {
       this.action('/participants', { broadcast_id: this.id(), names }).then(() => this.participants().catch(error => message(error.message)));
     });
     $('#speaker-review-refresh').addEventListener('click', () => this.loadSpeakers().catch(error => message(error.message)));
-    for (const selector of ['#speaker-review-query', '#speaker-review-unknown']) $(selector).addEventListener('input', () => this.filterSpeakers());
+    for (const selector of ['#speaker-review-query', '#speaker-review-unknown', '#speaker-review-cues']) $(selector).addEventListener('input', () => this.filterSpeakers());
     $('#speaker-review-form').addEventListener('submit', event => { event.preventDefault(); this.previewSpeakers().catch(error => message(error.message)); });
     $('#speaker-review-confirm').addEventListener('click', () => this.confirmSpeakers().catch(error => message(error.message)));
     $('#speaker-review-undo').addEventListener('click', async () => {
@@ -109,6 +109,7 @@ export class Workspace {
     this.clearSpeakerPreview(); const select = $('#speaker-review-segment'); const selected = select.value;
     const query = $('#speaker-review-query').value.trim();
     const items = (this.speakerView?.items ?? []).filter(item => (!$('#speaker-review-unknown').checked || !item.identity)
+      && (!$('#speaker-review-cues').checked || /발언대|질문하여|질의하여|답변해|개의하|산회를|의원입니다|위원입니다/.test(item.text))
       && (!query || item.text.includes(query) || item.identity?.name.includes(query)));
     select.replaceChildren(...items.slice(0, 300).map(item => new Option(formatElapsedTime(item.start_ms) + ' · '
       + (item.identity?.name ?? '발언자 미확인') + (item.conflict_candidates?.length ? ' (원음 검토 필요)' : '') + ' · ' + item.text.slice(0, 80), item.segment_id)));
@@ -116,7 +117,7 @@ export class Workspace {
     if (items.length > 300) this.message('앞의 300구간을 표시합니다. 검색어로 범위를 좁혀 주세요.');
   }
   async openSpeaker(item) {
-    await this.loadSpeakers(); $('#speaker-review-unknown').checked = false; $('#speaker-review-query').value = item.corrected_text?.slice(0, 50) ?? '';
+    await this.loadSpeakers(); $('#speaker-review-unknown').checked = false; $('#speaker-review-cues').checked = false; $('#speaker-review-query').value = item.corrected_text?.slice(0, 50) ?? '';
     this.filterSpeakers(); $('#speaker-review-segment').value = item.segment_id;
     $('#speaker-review-segment').focus(); $('#speaker-review-form').scrollIntoView({ block: 'center' });
   }

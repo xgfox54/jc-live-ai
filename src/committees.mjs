@@ -1,11 +1,12 @@
-import { committees, committeeForChannel, CHANNELS, GENERAL_CHANNEL } from '../public/committees.mjs';
+import { committees, committeeForChannel, CHANNELS, GENERAL_CHANNEL, PLENARY_CHANNEL } from '../public/committees.mjs';
 
 export const normalize = value => String(value ?? '').replace(/[\s·.ㆍ]/g, '');
-// Official broadcasts without exactly one committee match (plenary sessions, joint meetings) go to channel 0.
+// Plenary sessions go to the plenary channel; broadcasts without exactly one other match (joint meetings) go to channel 0.
+const broadcastChannels = [PLENARY_CHANNEL, ...committees];
 export function matchCommittee(record) {
-  const exact = committees.find(c => normalize(c.name) === normalize(record.committee));
+  const exact = broadcastChannels.find(c => normalize(c.name) === normalize(record.committee));
   if (exact) return exact;
-  const matches = committees.filter(c => normalize(record.title).includes(normalize(c.name)));
+  const matches = broadcastChannels.filter(c => normalize(record.title).includes(normalize(c.name)));
   return matches.length === 1 ? matches[0] : GENERAL_CHANNEL;
 }
 export function initializeCommitteeChannels(store) {

@@ -50,7 +50,8 @@ test('minutes merge consecutive sentences of one participant into paragraphs wit
   assert.equal(published.digest.overview.evidence[0].segment_id, 's0'); assert.equal(published.timeline[0].title, '개의와 안건 상정');
   assert.deepEqual(published.paragraphs[0].segment_ids, ['s0', 's1']);
   const bare = buildMinutes(record, sessions, segments, [], { summary: null });
-  assert.equal(bare.digest, null); assert.deepEqual(bare.timeline, []); assert.match(bare.markdown, /## 1장 회의록\n\n요약할 발언이 아직 없습니다\./);
+  assert.equal(bare.digest, null); assert.deepEqual(bare.timeline, []); assert.match(bare.markdown, /## 1장 회의록\n\n아직 요약이 없습니다\./);
+  assert.match(buildMinutes(record, sessions, [], []).markdown, /## 1장 회의록\n\n요약할 발언이 아직 없습니다\./);
   const pending = i => ({ ...segment(i, 1, 'x'), text: 'x', speaker_state: 'pending', session_number: 1, epoch: 0 });
   assert.equal(paragraphsOf([pending(0), pending(1)]).length, 2);
 });

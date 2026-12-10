@@ -13,7 +13,11 @@ import { CLOUDFLARE_SITE } from '../../src/sites.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const configPath = resolve(root, process.argv[2] ?? 'config.local.json');
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
-if (config.cloudSyncFile || config.cloudSyncFiles?.length) throw new Error('Standby engine must not publish archives automatically');
+// The laptop engine runs only while the desktop does not answer. It may publish ended meetings with the laptop publication key
+// (publisher 'laptop'), which the Worker keeps apart from the desktop's documents; never with the desktop's key.
+if (config.cloudSyncFiles?.length || (config.cloudSyncFile
+  && JSON.parse(readFileSync(resolve(root, config.cloudSyncFile), 'utf8')).publisher !== 'laptop'))
+  throw new Error('Standby engine publishes only with the laptop publication key');
 if (!config.standbyLeaseFile) throw new Error('Set standbyLeaseFile in the standby engine configuration');
 const site = process.env.JC_LIVE_SITE ?? CLOUDFLARE_SITE;
 const state = resolve(root, 'data/standby'); mkdirSync(state, { recursive: true });
@@ -26,7 +30,8 @@ let child = null, lastRole = '', stopping = false;
 async function tick() {
   let desktop = null;
   try {
-    const response = await fetch(site + '/api/failover', { headers: { 'X-JC-Laptop-Key': secret }, signal: AbortSignal.timeout(10000) });
+    const response = await fetch(site + '/api/failover', { headers: { 'X-JC-Laptop-Key': secret },
+      redirect: 'error', signal: AbortSignal.timeout(10000) });
     if (response.ok) {
       const data = await response.json();
       if (typeof data.desktop_ready === 'boolean' && Number.isFinite(data.checked_ms) && Math.abs(Date.now() - data.checked_ms) < 20000)
@@ -42,7 +47,7 @@ async function tick() {
   catch (error) { if (!(error instanceof Error)) throw error; }
   if (!active && running) {
     const response = await fetch(engine + '/api/admin/shutdown', { method: 'POST', headers: { Authorization: 'Bearer ' + token },
-      signal: AbortSignal.timeout(5000) });
+      redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!response.ok) throw new Error('Standby shutdown HTTP ' + response.status);
   }
   if (active && !running && !child) {

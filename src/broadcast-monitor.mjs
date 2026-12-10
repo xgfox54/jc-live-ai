@@ -1,7 +1,9 @@
 import { createLiveProbe } from './live-probe.mjs';
+import { agendaPrompt } from './agenda-prompt.mjs';
 import { viewerStream } from './viewer.mjs';
 import { HttpError } from './validate.mjs';
 import { sampleSound, WATCH_MS } from './recess-watch.mjs';
+import { mediaKey, captureOwner } from './capture-owner.mjs';
 
 export const supportsAutoStart = stream => ['youtube', 'council'].includes(stream.kind);
 export const autoEnabled = stream => stream.approved && supportsAutoStart(stream) && stream.auto_start !== false;
@@ -20,7 +22,7 @@ export class BroadcastMonitor {
     Object.assign(this, context);
     this.probe = context.probe ?? createLiveProbe(context.config);
     this.now = context.now ?? Date.now;
-    this.interval = 30000; this.pending = new Map(); this.status = new Map(); this.owned = new Map(); this.closed = false;
+    this.interval = 30000; this.pending = new Map(); this.status = new Map(); this.owned = new Map(); this.closed = false; this.yielded = new Set();
     this.listen = context.listen ?? ((source, signal) => sampleSound(context.config, source, signal)); this.watch = new Map();
   }
   start() {
@@ -34,6 +36,23 @@ export class BroadcastMonitor {
   }
   active(id) {
     return this.inputs.isActive?.(id) || ['running', 'draining'].includes(this.scheduler.channels.get(id)?.state);
+  }
+  // True when another channel's meeting owns the live media address of this stream (src/capture-owner.mjs).
+  yieldsTo(stream, result) {
+    const key = mediaKey({ ...stream, ...result.source });
+    if (!key || !this.registry) return false;
+    const candidates = this.store.streams().filter(other => autoEnabled(other) && other.broadcast_id
+      && (other.stream_id === stream.stream_id || mediaKey(other) === key))
+      .map(other => ({ stream_id: other.stream_id, record: this.registry.get(other.broadcast_id), active: this.active(other.stream_id) }))
+      .filter(item => item.record && (item.active || (item.record.completed !== true && item.record.suspended !== true)));
+    if (candidates.length < 2 || !candidates.some(item => item.stream_id === stream.stream_id)) return false;
+    return captureOwner(candidates, this.now())?.stream_id !== stream.stream_id;
+  }
+  // Stops a collection handed to the owning channel. The meeting is not completed: its own broadcast can still come.
+  async yieldCapture(id) {
+    const channel = this.scheduler.channels.get(id);
+    if (channel?.session_id) this.yielded.add(channel.session_id);
+    await this.inputs.stop(id, 'manual'); this.scheduler.stop(id);
   }
   invalidate(id) {
     this.pending.get(id)?.controller.abort(); this.status.delete(id);
@@ -92,6 +111,7 @@ export class BroadcastMonitor {
         // (2026-11-27: 5차 행정자치위원회 adjourned at 23:59 and 6차 opened at 00:05 on the same stream, and 6차 was collected
         // into 5차). The channel waits for the official list to give it that meeting (BroadcastDiscovery.assign).
         else if (finished?.completed === true) phase = 'completed';
+        else if (this.yieldsTo(current, result)) phase = 'shared';
         else {
           const source = { ...result.source, auto_start: true };
           if (source.video_id !== stream.video_id || source.media_url !== stream.media_url) {
@@ -100,6 +120,7 @@ export class BroadcastMonitor {
           // Reading from the start again would collect the meeting twice, and the live edge would skip the break.
           const videoMs = await this.handoff?.resume(source);
           if (signal.aborted || this.closed) return;
+          if (videoMs === 'live-edge') source.beginning_fallback = true;
           if (Number.isFinite(videoMs)) source.resume_video_ms = videoMs;
           const recorded = this.handoff?.settings ? null : this.recordedUntil(current);
           if ((current.resume_after_ms ?? null) !== recorded || (recorded !== null && !current.beginning_fallback)) {
@@ -109,7 +130,10 @@ export class BroadcastMonitor {
           }
           this.begin(source, { automatic: true, key: result.key }); phase = 'collecting';
         }
-      } else if (this.active(id)) phase = 'collecting';
+      } else if (this.active(id)) {
+        phase = 'collecting';
+        if (result.phase === 'live' && this.owned.has(id) && this.yieldsTo(current, result)) { await this.yieldCapture(id); phase = 'shared'; }
+      }
       if (current.broadcast_id && this.registry) {
         // Only a changed phase is saved: each save signals a broadcast change, which rebuilds and republishes its minutes.
         const record = this.registry.get(current.broadcast_id); const recordPhase = this.active(id) ? 'live' : result.phase;
@@ -200,7 +224,11 @@ export class BroadcastMonitor {
     if (this.store.streams().some(other => other.stream_id !== stream.stream_id && this.active(other.stream_id)
       && ((stream.video_id && other.video_id === stream.video_id) || (stream.broadcast_id && other.broadcast_id === stream.broadcast_id))))
       throw new HttpError(409, '같은 방송을 다른 슬롯에서 수집하고 있습니다.');
-    const state = this.scheduler.start(stream);
+    const key = mediaKey(stream);
+    if (key && this.store.streams().some(other => other.stream_id !== stream.stream_id && this.active(other.stream_id) && mediaKey(other) === key))
+      throw new HttpError(409, '같은 방송 주소를 다른 채널에서 수집하고 있습니다.');
+    const record = stream.auto_discovered && stream.broadcast_id && !stream.prompt ? this.registry?.get(stream.broadcast_id) : null;
+    const state = this.scheduler.start(record ? { ...stream, prompt: agendaPrompt(record) } : stream);
     this.minutes?.attach(stream, state);
     const source = options.automatic ? { ...stream, auto_record: true } : stream;
     if (options.automatic) this.owned.set(stream.stream_id, state.session_id);
@@ -218,6 +246,9 @@ export class BroadcastMonitor {
     }).finally(() => {
       if (!options.automatic) return;
       this.owned.delete(stream.stream_id);
+      if (this.yielded.delete(state.session_id)) {
+        this.status.set(stream.stream_id, { phase: 'shared', checked_ms: this.now(), next_check_ms: this.now() + this.interval }); return;
+      }
       if (this.closed) return;
       const current = this.store.streams().find(item => item.stream_id === stream.stream_id);
       if (!current || !autoEnabled(current) || current.page_url !== stream.page_url) return;

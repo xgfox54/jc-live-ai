@@ -9,7 +9,9 @@ const int = value => Number.isSafeInteger(value) ? num(value) : fail();
 const list = (value, max, project) => Array.isArray(value) && value.length <= max ? value.map(project) : fail();
 const optional = (value, project) => value === null || value === undefined ? null : project(value);
 const publishedSegments = (value, max) => list(value, max, obj).filter(s => s.ai_corrected === true && typeof s.text === 'string' && s.text.trim()).map(publicSegment);
-export const channelId = value => /^ch(?:[0-9]|1[0-2])$/.test(value) ? value : fail();
+// ch0 (broadcasts of no committee), ch1~ch12 (committees) and ch13 (본회의, 2026-12-09). An engine from before ch13 sends 13 channels.
+export const CHANNEL_COUNT = 14;
+export const channelId = value => /^ch(?:[0-9]|1[0-3])$/.test(value) ? value : fail();
 export const broadcastId = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : fail();
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value) ? value : fail();
 const source = value => {
@@ -88,18 +90,18 @@ export function publicSchedule(value) {
   return { source_url: s.source_url, updated_ms: optional(s.updated_ms, int), items: list(s.items, 60, scheduleItem) };
 }
 export function publicSnapshot(value) {
-  const s = obj(value); const streams = list(s.streams, 13, publicStream);
+  const s = obj(value); const streams = list(s.streams, CHANNEL_COUNT, publicStream);
   if (new Set(streams.map(item => item.stream_id)).size !== streams.length) fail();
   return { publication_policy: 'ai-corrected-v1', event_id: int(s.event_id), streams, schedule: optional(s.schedule, publicSchedule),
-    live_policy: 'whisper-draft-v1', live_segments: s.live_policy === 'whisper-draft-v1' ? list(s.live_segments ?? [], 2600, publicLiveSegment) : [],
-    live_pending: s.live_policy === 'whisper-draft-v1' ? list(s.live_pending ?? [], 13, value => {
+    live_policy: 'whisper-draft-v1', live_segments: s.live_policy === 'whisper-draft-v1' ? list(s.live_segments ?? [], CHANNEL_COUNT * 200, publicLiveSegment) : [],
+    live_pending: s.live_policy === 'whisper-draft-v1' ? list(s.live_pending ?? [], CHANNEL_COUNT, value => {
       const entry = obj(value); if (typeof entry.complete !== 'boolean') fail();
       return { stream_id: channelId(entry.stream_id), broadcast_id: optional(entry.broadcast_id, broadcastId),
         complete: entry.complete, segment_ids: list(entry.segment_ids, 10000, identifier) };
     }) : [],
-    segments: publishedSegments(s.segments, 1300),
-    states: list(s.states, 13, publicState), gaps: list(s.gaps, 13, publicGap),
-    health: list(s.health ?? [], 13, publicHealth), publication: optional(s.publication, publicPublication),
+    segments: publishedSegments(s.segments, CHANNEL_COUNT * 100),
+    states: list(s.states, CHANNEL_COUNT, publicState), gaps: list(s.gaps, CHANNEL_COUNT, publicGap),
+    health: list(s.health ?? [], CHANNEL_COUNT, publicHealth), publication: optional(s.publication, publicPublication),
     before: Object.fromEntries(streams.map(stream => [stream.stream_id, int(s.before?.[stream.stream_id] ?? 0)])) };
 }
 const choice = (value, values) => values.includes(value) ? value : fail();
@@ -113,6 +115,8 @@ const latencySummary = value => { const s = obj(value); return { avg_ms: num(s.a
 function publicHealth(value) {
   const s = obj(value); const stages = obj(s.stages);
   return { stream_id: channelId(s.stream_id),
+    ...(s.summary_stage ? { summary_stage: choice(s.summary_stage, ['awaiting_text', 'queued', 'waiting_resource', 'summarizing',
+      'composing', 'saved', 'notes_saved', 'paused', 'retry', 'manual']) } : {}),
     status: choice(s.status, ['waiting', 'silent', 'processing', 'correction_delayed', 'delayed', 'ready', 'stopped']),
     stage: optional(s.stage, value => choice(value, ['ingestion', 'transcription', 'correction', 'publication'])),
     last_received_ms: optional(s.last_received_ms, num), last_processed_ms: optional(s.last_processed_ms, num),

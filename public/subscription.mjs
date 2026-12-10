@@ -21,7 +21,8 @@ export async function subscribe(options) {
   let attempt = 0;
   while (!options.signal.aborted) {
     try {
-      const response = await options.api('/api/events?after=' + options.state.cursor + '&streams=' + options.ids.join(','),
+      // Without ids the engine sends every channel it has: an engine from before a newer channel refuses that channel's ID.
+      const response = await options.api('/api/events?after=' + options.state.cursor + (options.ids ? '&streams=' + options.ids.join(',') : ''),
         { signal: options.signal });
       const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = '';
       // received() tells the page each time the stream delivers data (sentences or the heartbeat).
