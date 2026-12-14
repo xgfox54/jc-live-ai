@@ -216,6 +216,35 @@ test('a slow live correction asks the next model of the saved order and records 
   assert.deepEqual(asked, ['slow', 'quick']); assert.equal(live.metrics.hedged, 1);
   assert.equal(JSON.parse(store.db.prepare('SELECT document FROM ai_candidates').get().document).model, 'quick');
 });
+test('by default a slow live correction is waited for instead of being cancelled for a second request', async t => {
+  // Given a correction model that answers after 3.7 s, longer than the 3.5 s hedge used until 2026-12-14
+  const store = new Store(':memory:'); const registry = new BroadcastRegistry(store); const asked = []; let cancelled = 0;
+  const aiFetch = async (url, options) => {
+    const body = JSON.parse(options.body); asked.push(body.model); const segments = JSON.parse(body.messages[1].content).segments;
+    await new Promise((resolve, reject) => {
+      const abort = () => { cancelled++; clearTimeout(timer); reject(new Error('cancelled')); };
+      const timer = setTimeout(() => { options.signal.removeEventListener('abort', abort); resolve(); }, 3700);
+      options.signal.addEventListener('abort', abort, { once: true });
+    });
+    const content = JSON.stringify({ corrections: segments.map(part => ({ id: part.id, text: part.text.replace('써비스', '서비스') })) });
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+  };
+  const ai = new CorrectionService({ store, registry, scheduler: { states: () => [], channels: new Map() }, aiFetch });
+  ai.saveSettings({ model: 'slow', fallback_models: ['quick'], automatic: true, provider: 'proxy', base: 'http://127.0.0.1:10100/v1' });
+  const live = new LiveCorrection({ store, registry, ai });
+  const page_url = 'https://www.youtube.com/watch?v=abcdefghijk';
+  const record = registry.upsert({ page_url, sources: [page_url], title: '대기 시험', kind: 'youtube' });
+  registry.attach({ stream_id: 'ch4', broadcast_id: record.id }, { session_id: 'wait-session' });
+  t.after(async () => { await live.close(); await ai.close(); store.close(); });
+  const read = id => JSON.parse(store.db.prepare('SELECT document FROM segments WHERE id=?').get(id).document);
+  // When
+  const row = store.segment({ stream_id: 'ch4', session_id: 'wait-session', start_ms: 0, end_ms: 6000, raw_text: '돌봄 써비스 예산입니다.',
+    ready_ms: Date.now(), audio_received_ms: Date.now() });
+  for (let i = 0; i < 1200 && read(row.segment_id).corrected_text === null; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  // Then only the first model was asked, its answer was published and nothing was cancelled
+  assert.equal(read(row.segment_id).corrected_text, '돌봄 서비스 예산입니다.');
+  assert.deepEqual(asked, ['slow']); assert.equal(live.metrics.hedged, 0); assert.equal(cancelled, 0);
+});
 test('the refinement model replaces the fast correction after it is published', async t => {
   // Given a fast model and a slower, better refinement model
   const f = refineFixture(t, { fast: text => text.replace('써비스', '서비스'), refiner: () => '돌봄 서비스 예산입니다.' });

@@ -6,12 +6,13 @@ import { peopleGlossary } from './people-reference.mjs';
 
 // Corrects each new recognition segment as soon as it is stored, so the public text follows the audio within seconds.
 // Segments of one stream are corrected in order (each uses the previous corrected sentences as context);
-// streams run in parallel. After hedgeMs a second request goes to the next model of the saved order (the same model when
-// there is none) to cut slow-provider tails; the first valid answer is used.
+// streams run in parallel. A request waits for its answer up to timeoutMs (refinements: refineTimeoutMs) and is not cancelled
+// earlier. Until 2026-12-14 a second request went to the next model after 3.5 s and the slower one was cancelled; the cancelled
+// requests were still billed. hedgeMs > 0 turns that second request back on.
 export class LiveCorrection {
-  // A refinement asks the next model after 20 s. Gemini 4 Hydrogen took 12.8 s on average for one sentence and over 9 s for 9
-  // of 12 sentences (2026-11-20), so a 9 s wait would ask the next model for most of its refinements.
-  constructor({ store, registry, ai, speakers = null, now = Date.now, hedgeMs = 3500, timeoutMs = 9000, refineTimeoutMs = 40000, refineHedgeMs = 20000, refineLimit = 16, nextWaitMs = 10000 }) {
+  // Subscription Sonnet answered 99.3% of 32,488 requests with p99 31 s and at most 53 s (2026-11-20 to 12-08), so a live
+  // correction waits 120 s; a refinement waits as long as the proxy request itself (180 s).
+  constructor({ store, registry, ai, speakers = null, now = Date.now, hedgeMs = 0, timeoutMs = 120000, refineTimeoutMs = 180000, refineHedgeMs = 0, refineLimit = 16, nextWaitMs = 10000 }) {
     Object.assign(this, { store, registry, ai, speakers, now, hedgeMs, timeoutMs, refineTimeoutMs, refineHedgeMs, refineLimit, nextWaitMs });
     this.waiting = new Map();
     this.chains = new Map(); this.closed = false; this.inflight = ai.liveInflight = new Set();
@@ -56,7 +57,7 @@ export class LiveCorrection {
       const finish = (callback, value) => { if (settled) return; settled = true; clearTimeout(hedge); clearTimeout(deadline); controller.abort(); callback(value); };
       const fail = error => { if (++failures >= started) finish(reject, error); };
       this.metrics[prefix + 'requests']++; attempt(chain[0]).then(value => finish(resolve, value), fail);
-      const hedge = setTimeout(() => { started++; this.metrics[prefix + 'hedged']++; attempt(chain[1] ?? chain[0]).then(value => finish(resolve, value), fail); }, hedgeMs);
+      const hedge = hedgeMs > 0 && setTimeout(() => { started++; this.metrics[prefix + 'hedged']++; attempt(chain[1] ?? chain[0]).then(value => finish(resolve, value), fail); }, hedgeMs);
       const deadline = setTimeout(() => finish(reject, new Error('Live correction timeout')), timeoutMs);
     });
   }

@@ -311,6 +311,21 @@ test('fallback models are checked, keep their order and leave out the correction
   for (const fallback_models of [['a', 'b', 'c'], ['bad model'], 'second', [''], [7]])
     assert.throws(() => f.ai.saveSettings({ model: 'first', fallback_models, automatic: false }), /예비 모델/);
 });
+test('models billed through an API key of the proxy are never saved, listed or called', async t => {
+  // 2026-12-14: JC-LIVE corrects through subscription accounts only.
+  const f = fixture(t); const base = 'http://127.0.0.1:10100/v1';
+  for (const value of [{ model: 'anthropic-apikey/claude-haiku-5-5' }, { model: 'anthropic/claude-sonnet-5-5', fallback_models: ['openai-apikey/gpt-6.2-sol'] },
+    { model: 'anthropic/claude-sonnet-5-5', refine_model: 'anthropic-apikey/claude-sonnet-5-5' }])
+    assert.throws(() => f.ai.saveSettings({ automatic: false, provider: 'proxy', base, ...value }), /구독 계정/);
+  // A setting stored by an earlier version keeps only its subscription models.
+  f.ai.save('ai_settings', 'global', { model: 'anthropic-apikey/claude-haiku-5-5', refine_model: 'gpt-6.2-sol',
+    fallback_models: ['anthropic-apikey/claude-sonnet-5-5', 'anthropic/claude-sonnet-5-5'], automatic: true, provider: 'proxy', base });
+  const settings = f.ai.settings();
+  assert.equal(settings.model, ''); assert.deepEqual(settings.model_order, ['anthropic/claude-sonnet-5-5']);
+  assert.deepEqual(modelChain({ ...settings, model: 'anthropic-apikey/claude-opus-5-5' }), ['anthropic/claude-sonnet-5-5']);
+  f.ai.fetcher = async () => Response.json({ data: [{ id: 'anthropic/claude-sonnet-5-5' }, { id: 'anthropic-apikey/claude-sonnet-5-5' }] });
+  assert.deepEqual((await f.ai.models()).models, ['anthropic/claude-sonnet-5-5']);
+});
 test('a failed automatic application is recorded instead of being ignored', async t => {
   const f = fixture(t); f.add(); f.ai.start(f.id); await f.ai.pending;
   f.ai.saveSettings({ model: 'fixture-model', automatic: true });

@@ -11,7 +11,10 @@ import { proxyBase, sealCredential, openCredential } from './ai-proxy.mjs';
 export const hallucination = (text, evidence = null) => nonSpeech(text, evidence);
 // A proxy request tries its own model first, then the correction model and the fallback models in the saved order
 // (settings.model_order), each model once.
-export const modelChain = settings => [...new Set([settings.model, ...(settings.model_order ?? [])])].filter(Boolean);
+// The proxy bills the models of its API-key providers (anthropic-apikey/..., openai-apikey/...) per token. JC-LIVE corrects through
+// subscription accounts only (2026-12-14), so these models are never saved, listed or called.
+export const apiKeyModel = model => typeof model === 'string' && /^[^/]*apikey[^/]*\//i.test(model);
+export const modelChain = settings => [...new Set([settings.model, ...(settings.model_order ?? [])])].filter(model => model && !apiKeyModel(model));
 // Version of the rules in correctionIssue. Pending candidates held under an earlier version are checked again once at start.
 export const ISSUE_RULES = 2;
 // 제주 4.3 is read "사삼" and also written "4·3"; "4.300" (a misheard "4.3 영령") already equals 4.3 below. A candidate
@@ -142,7 +145,10 @@ export class CorrectionService {
       ...this.get('ai_settings', 'global'), has_api_key: Boolean(this.get('ai_settings', 'proxy-credential')),
       ...(this.config.manualMode ? { automatic: false, auto_apply_safe: false } : {}) };
     // Automatic correction publishes warning-free candidates; flagged candidates stay for administrator review.
-    return { ...value, auto_apply_safe: value.auto_apply_safe || value.automatic, model_order: [...new Set([value.model, ...value.fallback_models])].filter(Boolean) };
+    // API-key models stored by an earlier version are dropped, so they are neither shown nor called.
+    const model = apiKeyModel(value.model) ? '' : value.model; const fallback = value.fallback_models.filter(item => !apiKeyModel(item));
+    return { ...value, model, refine_model: apiKeyModel(value.refine_model) ? '' : value.refine_model, fallback_models: fallback,
+      auto_apply_safe: value.auto_apply_safe || value.automatic, model_order: [...new Set([model, ...fallback])].filter(Boolean) };
   }
   proxyHeaders(settings) {
     const secret = openCredential(this.get('ai_settings', 'proxy-credential'), settings.base, this.config.adminToken);
@@ -173,6 +179,8 @@ export class CorrectionService {
     const fallback = value.fallback_models ?? previous.fallback_models;
     if (!Array.isArray(fallback) || fallback.length > 2 || fallback.some(model => typeof model !== 'string' || !/^[a-zA-Z0-9_.:/-]{1,200}$/.test(model)))
       throw new HttpError(400, '예비 모델을 확인해 주세요.');
+    if ([value.model, value.refine_model, ...fallback].some(apiKeyModel))
+      throw new HttpError(400, 'API 키로 과금되는 모델(-apikey)은 쓸 수 없습니다. 구독 계정 모델을 선택해 주세요.');
     this.store.transaction(() => {
       if (value.clear_key === true || base !== previous.base) this.store.db.prepare("DELETE FROM ai_settings WHERE id='proxy-credential'").run();
       if (value.api_key) this.save('ai_settings', 'proxy-credential', sealCredential(value.api_key, base, this.config.adminToken));
@@ -212,7 +220,7 @@ export class CorrectionService {
       const models = proxy ? value.data : value.models;
       if (!Array.isArray(models)) throw new Error('Invalid models');
       return { models: [...new Set(models.map(item => proxy ? item.id : item.name)
-        .filter(name => typeof name === 'string' && name.length <= 200 && /^[a-zA-Z0-9_.:/-]+$/.test(name)))], error: null };
+        .filter(name => typeof name === 'string' && name.length <= 200 && /^[a-zA-Z0-9_.:/-]+$/.test(name) && !apiKeyModel(name)))], error: null };
     } catch { return { models: [], error: proxy ? '프록시 주소·인증키·실행 상태를 확인해 주세요.' : 'Ollama 연결을 확인해 주세요. 이 PC의 11434 포트를 사용합니다.' }; }
   }
   // waiting lists only the candidates that wait for an administrator: pending with a warning and written for the current version
@@ -275,6 +283,7 @@ export class CorrectionService {
     throw failure;
   }
   async proxyText(model, messages, settings, signal) {
+    if (apiKeyModel(model)) throw new Error('API 키로 과금되는 모델은 호출하지 않습니다.');
     const response = await this.fetcher(settings.base + '/chat/completions', { method: 'POST', redirect: 'error',
       signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]), headers: this.proxyHeaders(settings),
       // The proxy counts model reasoning tokens against max_tokens; 4,000 left batch summaries with empty content.
