@@ -124,18 +124,18 @@ function renderChoices() {
     const current = state.status.get(id)?.state; const active = activeStates.includes(current);
     card.hidden = activeOnly && !active && !chosen;
     const label = (active ? names[current] : planned ?? names[current]) ?? (stream?.page_url ? '방송 주소 등록됨' : '예정된 방송 없음');
-    // Button colour follows the shown state: on air (collecting, or listed live), scheduled, or ended (2026-12-15).
+    // The broadcast state is a small label inside a plain card: colour, mark shape and text together (Carbon status
+    // indicators, Atlassian Lozenge, Primer StateLabel, 2026-12-15). The card itself is not coloured.
     const broadcast = active || next?.status === 'live' ? 'live' : planned ? 'scheduled'
       : ['stopped', 'interrupted'].includes(current) ? 'ended' : '';
     if (broadcast) card.dataset.broadcast = broadcast; else delete card.dataset.broadcast;
-    // On a narrow card the line breaks after "방송 예정 ·", never between the date and the time.
+    // The label already names the state, so a planned broadcast shows only its date and time beside it.
     const shown = document.createElement('span');
-    if (label === planned) {
-      const time = document.createElement('span'); time.className = 'channel-when'; time.textContent = when;
-      shown.append(label.slice(0, -when.length), time);
-    } else shown.textContent = label;
+    if (label === planned) { shown.className = 'channel-when'; shown.textContent = when; } else shown.textContent = label;
     if (label === names.stopped) shown.className = 'record-ended';
-    status.replaceChildren(...(chosen ? ['✓ 시청 선택 · '] : []), shown,
+    const pill = document.createElement('span'); pill.className = 'status-pill';
+    if (broadcast) { pill.dataset.broadcast = broadcast; pill.textContent = { scheduled: '방송 예정', live: '방송 중', ended: '방송 종료' }[broadcast]; }
+    status.replaceChildren(...(broadcast ? [pill] : []), ...(chosen ? ['✓ 시청 선택 · '] : []), shown,
       ...(active && state.health.get(id)?.status === 'correction_delayed' ? [' · 교정 지연'] : []));
     const meeting = label === names.stopped ? stream?.broadcast_id : null;
     minutes.hidden = !(meeting && minutesIds.has(meeting));

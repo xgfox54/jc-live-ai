@@ -34,23 +34,24 @@ button:hover{filter:brightness(.94)}button:disabled{opacity:.65;cursor:not-allow
 .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .selection-count{white-space:nowrap;font-weight:700;color:var(--blue-text);margin:0}
 .channel-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-/* Broadcast state colours (2026-12-15): a light tint with a 4 px bar in the state colour, shared by the cards and the legend. */
-[data-broadcast=scheduled]{--accent:#e3a008;--tint:#fff8e6;--tint-line:#f3d999}
-[data-broadcast=live]{--accent:#12946a;--tint:#e8f7f0;--tint-line:#9fdcc2}
-[data-broadcast=ended]{--accent:#a39894;--tint:#f4f2f1;--tint-line:#e0dad7}
-.channel-legend{list-style:none;display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 12px;padding:0;font-size:.8125rem;color:var(--muted)}
-.channel-legend li{display:inline-flex;align-items:center;gap:8px}
-.channel-legend li::before{content:"";width:16px;height:16px;border-radius:4px;background:var(--tint);border:1px solid var(--tint-line);box-shadow:inset 4px 0 0 var(--accent)}
-.channel-card{display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:inset 4px 0 0 var(--accent,transparent)}
-.channel-card[data-broadcast]{background:var(--tint);border-color:var(--tint-line)}
-.channel-card:not(.unavailable):hover{filter:brightness(.97)}
-.channel-card.selected{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--accent,transparent),0 0 0 1px var(--ink)}
+/* Broadcast state labels (2026-12-15). Cards stay plain; the state is a small label with colour, a mark shape and text:
+   scheduled amber ring, on air green dot, ended grey square. Text 6.0-7.0:1, marks 3.1:1 or more against the label. */
+.status-pill{display:inline-flex;align-items:center;gap:6px;padding:0 8px;border-radius:999px;font-size:.75rem;font-weight:700;line-height:1.75;white-space:nowrap;background:var(--pill-bg);color:var(--pill-text)}
+.status-pill::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--pill-mark)}
+.status-pill[data-broadcast=scheduled]{--pill-bg:#fff4cc;--pill-text:#6b4f00;--pill-mark:#ffd04d}
+.status-pill[data-broadcast=scheduled]::before{box-shadow:0 0 0 1.5px #8e6a00}
+.status-pill[data-broadcast=live]{--pill-bg:#dcf3e9;--pill-text:#0b6646;--pill-mark:#12946a}
+.status-pill[data-broadcast=ended]{--pill-bg:#ece8e7;--pill-text:#57504d;--pill-mark:#8a817e}
+.status-pill[data-broadcast=ended]::before{border-radius:2px}
+.channel-legend{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0}
+.channel-card{display:flex;flex-direction:column;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.channel-card:not(.unavailable):hover{background:#f8fafb}
+.channel-card.selected{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .channel-card.unavailable{background:var(--bg)}
 .channel-choice{flex:1;display:grid;grid-template-columns:32px minmax(0,1fr);gap:4px 12px;align-content:start;text-align:left;padding:16px;background:transparent;color:var(--ink);border:0;border-radius:var(--radius)}
 .channel-choice:hover{filter:none}.channel-choice:focus-visible{outline-offset:-3px}
 .channel-choice strong{overflow-wrap:anywhere;line-height:1.6}.channel-number{font-size:var(--small);color:var(--muted);padding-top:3px}
-.channel-status{grid-column:2;font-size:.8125rem;color:var(--muted);font-weight:600}
-.channel-card[data-broadcast=live] .channel-status::before{content:"● ";color:var(--accent)}
+.channel-status{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:.8125rem;color:var(--muted);font-weight:600}
 .admin-channel[aria-pressed=true]{background:var(--line)}
 .general-channel+.channel-card+.channel-card{grid-column-start:1}
 .channel-choice:disabled{opacity:1;color:var(--muted);background:transparent}
