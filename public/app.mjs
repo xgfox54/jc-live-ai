@@ -62,6 +62,11 @@ const dayLabel = date => {
   const [year, month, day] = date.split('-').map(Number);
   return month + '월 ' + day + '일(' + '일월화수목금토'[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] + ')';
 };
+// Channel buttons use the short form ("12/22(화)") so the planned time fits one line on a phone.
+const shortDay = date => {
+  const [year, month, day] = date.split('-').map(Number);
+  return month + '/' + day + '(' + '일월화수목금토'[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] + ')';
+};
 const upcoming = () => (schedule?.items ?? []).filter(item => item.date >= seoulToday());
 async function api(path, options = {}) {
   const response = await liveTransport.fetch(path, options);
@@ -71,11 +76,16 @@ async function api(path, options = {}) {
   return response;
 }
 for (const id of ids) {
-  const choice = document.createElement('button'); choice.className = 'channel-choice' + (committeeForChannel(id).general ? ' general-channel' : ''); choice.disabled = true;
+  // A card holds the channel button and, after a meeting ends, a link to its minutes (a link cannot sit inside a button).
+  const card = document.createElement('div'); card.className = 'channel-card' + (committeeForChannel(id).general ? ' general-channel' : '');
+  const choice = document.createElement('button'); choice.className = 'channel-choice'; choice.disabled = true;
   choice.setAttribute('aria-pressed', 'false');
   const number = document.createElement('span'); number.className = 'channel-number'; number.textContent = channelNumber(id);
   const name = document.createElement('strong'); const status = document.createElement('span'); status.className = 'channel-status';
-  choice.append(number, name, status); $('#channels').append(choice); choices.set(id, { choice, name, status });
+  const minutes = document.createElement('a'); minutes.className = 'channel-minutes'; minutes.textContent = '회의록 보기'; minutes.hidden = true;
+  minutes.setAttribute('aria-label', committeeForChannel(id).name + ' 회의록 보기');
+  choice.append(number, name, status); card.append(choice, minutes); $('#channels').append(card);
+  choices.set(id, { card, choice, name, status, minutes });
   choice.addEventListener('click', () => {
     const result = toggleSelection(selected, id, streams.map(stream => stream.stream_id));
     if (result.limited) { message('동시 시청은 2개까지 가능합니다. 선택한 방송 하나를 먼저 해제해 주세요.'); return; }
@@ -84,6 +94,15 @@ for (const id of ids) {
 }
 let activeOnly = false;
 $('#active-filter').addEventListener('click', () => { activeOnly = !activeOnly; renderChoices(); });
+// Meetings with published minutes. A channel whose record ended links to its meeting only when the minutes list has it.
+let minutesIds = new Set(); let minutesAt = 0; let minutesLoading = false;
+async function loadMinutesIds() {
+  minutesLoading = true; minutesAt = Date.now();
+  try {
+    const response = await fetch('/api/viewer/minutes', { signal: AbortSignal.timeout(10_000) });
+    if (response.ok) { minutesIds = new Set(((await response.json()).items ?? []).map(item => item.id)); renderChoices(); }
+  } catch { /* the link stays hidden; the channel button still works */ } finally { minutesLoading = false; }
+}
 function renderChoices() {
   const activeStates = ['running', 'draining', 'degraded', 'reconnecting'];
   const hasActive = ids.some(id => activeStates.includes(state.status.get(id)?.state));
@@ -92,30 +111,45 @@ function renderChoices() {
   $('#active-filter').setAttribute('aria-pressed', String(activeOnly));
   const names = { running: '전사 중', draining: '전사 마무리 중', stopped: '기록 종료',
     degraded: '전사 지연', interrupted: '전사 중단', reconnecting: '재연결 중' };
+  let missingMinutes = false;
   for (const id of ids) {
-    const { choice, name, status } = choices.get(id); const stream = streams.find(item => item.stream_id === id);
+    const { card, choice, name, status, minutes } = choices.get(id); const stream = streams.find(item => item.stream_id === id);
     const chosen = selected.includes(id);
     choice.disabled = !stream || Boolean(served && !served.has(id)); choice.setAttribute('aria-pressed', String(chosen));
+    card.classList.toggle('selected', chosen); card.classList.toggle('unavailable', choice.disabled);
     name.textContent = committeeForChannel(id).name;
     const next = upcoming().find(item => item.stream_id === id);
-    const planned = next && (next.status === 'live' ? '방송 중 · ' : '방송 예정 · ') + dayLabel(next.date) + ' ' + next.time;
+    const planned = next && (next.status === 'live' ? '방송 중 · ' : '방송 예정 · ') + shortDay(next.date) + ' ' + next.time;
+    const when = next && shortDay(next.date) + ' ' + next.time;
     const current = state.status.get(id)?.state; const active = activeStates.includes(current);
-    choice.hidden = activeOnly && !active && !chosen;
-    const label = (active ? names[current] : planned ?? names[current]) ?? (stream?.page_url ? '방송 주소 등록됨' : '방송 전 · 수신 대기');
+    card.hidden = activeOnly && !active && !chosen;
+    const label = (active ? names[current] : planned ?? names[current]) ?? (stream?.page_url ? '방송 주소 등록됨' : '예정된 방송 없음');
     // Button colour follows the shown state: on air (collecting, or listed live), scheduled, or ended (2026-12-15).
     const broadcast = active || next?.status === 'live' ? 'live' : planned ? 'scheduled'
       : ['stopped', 'interrupted'].includes(current) ? 'ended' : '';
-    if (broadcast) choice.dataset.broadcast = broadcast; else delete choice.dataset.broadcast;
-    const shown = document.createElement('span'); shown.textContent = label;
+    if (broadcast) card.dataset.broadcast = broadcast; else delete card.dataset.broadcast;
+    // On a narrow card the line breaks after "방송 예정 ·", never between the date and the time.
+    const shown = document.createElement('span');
+    if (label === planned) {
+      const time = document.createElement('span'); time.className = 'channel-when'; time.textContent = when;
+      shown.append(label.slice(0, -when.length), time);
+    } else shown.textContent = label;
     if (label === names.stopped) shown.className = 'record-ended';
     status.replaceChildren(...(chosen ? ['✓ 시청 선택 · '] : []), shown,
       ...(active && state.health.get(id)?.status === 'correction_delayed' ? [' · 교정 지연'] : []));
+    const meeting = label === names.stopped ? stream?.broadcast_id : null;
+    minutes.hidden = !(meeting && minutesIds.has(meeting));
+    if (!minutes.hidden) minutes.href = '/minutes?meeting=' + encodeURIComponent(meeting);
+    if (meeting && !minutesIds.has(meeting)) missingMinutes = true;
   }
+  // Read the minutes list on first load and again (at most every 2 minutes) while an ended meeting is not in it yet.
+  if (loaded && missingMinutes && !minutesLoading && Date.now() - minutesAt > (minutesAt ? 120_000 : 0)) loadMinutesIds();
   $('#selection-count').textContent = selected.length + ' / 2 선택';
   if (loaded) {
     const available = streams.some(stream => stream.page_url && !['stopped', 'interrupted'].includes(state.status.get(stream.stream_id)?.state));
-    $('#empty-view h2').textContent = available ? '시청할 방송을 선택해 주세요' : '현재 진행중인 방송 채널이 없습니다.';
+    $('#empty-view h2').textContent = available ? '시청할 방송을 선택해 주세요' : '현재 진행 중인 방송 채널이 없습니다.';
     $('#empty-view p').hidden = !available;
+    $('#empty-view').classList.toggle('compact', !available);
   }
 }
 function renderSchedule() {
