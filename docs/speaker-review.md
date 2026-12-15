@@ -104,3 +104,9 @@ Windows x64, CPython 3.14, uv 필요. 별도 Python 환경이며 Whisper·Nemotr
 
 `git revert` 대상 커밋 후 회의가 없는 시간에 엔진 재시작. v13 결과가 저장되기 전 v12 결과는 `final-speakers-history`에 보존.
 
+### 반영
+
+- Cloudflare Worker: 2026-12-15 배포 버전 `26c98b88-04c4-4bdd-9cb3-45170d08d14c`. 배포 후 사이트 파일 25개가 빌드 결과와 같음.
+- GitHub main: 데스크톱 커밋 8개(`e0c35c9`부터 `8782a5f`까지)를 `9890009`부터 `263fdea`까지로 옮김. v13과 채널 화면 변경이 12-10·12-14 커밋(`e0c35c9`·`bf341f4`·`fbe5265`)을 전제로 하므로 함께 올림. 옮긴 뒤 파일 내용이 데스크톱 `8782a5f`와 같음.
+- 랩탑 대기 엔진: 파일 27개 반영(SHA-256 일치). 덮어쓴 기존 파일 23개는 `engine-src-before-20261215b.zip`로 보관. 랩탑에만 있는 `test/committees.test.mjs` 1줄 수정은 유지. 랩탑 시험 438개 중 430개 통과, 실패 6개는 랩탑 소스에 없는 웹 배포 파일(`web/deployment`, `web/node_modules`) 때문.
+- 랩탑에는 `bin/speaker-review`가 없어 목소리 묶음·목소리 기억 기능이 동작하지 않음.
