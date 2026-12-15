@@ -6,6 +6,7 @@ import { Store } from '../src/store.mjs';
 import { BroadcastRegistry } from '../src/broadcast-registry.mjs';
 import { viewerMinutes } from '../src/viewer-minutes.mjs';
 import { CLOUDFLARE_SITE, VERCEL_SITE } from '../src/sites.mjs';
+import { CHANNEL_IDS } from '../public/committees.mjs';
 
 const origin = CLOUDFLARE_SITE, vercel = VERCEL_SITE;
 const report = { checked_at: new Date().toISOString(), origin, checks: [], archives: [], sse: [] };
@@ -28,7 +29,20 @@ try {
   const transport = await (await get('/live-transport.json')).json();
   check('desktop transport', transport.mode === 'desktop' && transport.origin === origin && transport.recovery_interval_ms === 120000);
   const list = await (await get('/api/viewer/minutes')).json();
-  check('archive index', list.items.length === local.length && list.items.every(item => item.status === 'draft'), { count: list.items.length });
+  // The Worker lists the desktop archives and adds the meetings only the standby laptop published (laptop/site.json,
+  // 2026-12-10). Every desktop archive must be listed; any other entry must open and be a meeting the desktop has no
+  // recording of, so a stale or withdrawn desktop entry still fails.
+  const desktopIds = new Set(local.map(row => row.id));
+  const laptopOnly = list.items.filter(item => !desktopIds.has(item.id));
+  check('archive index', local.every(row => list.items.some(item => item.id === row.id)) && list.items.every(item => item.status === 'draft'),
+    { count: list.items.length, desktop: local.length, laptop: laptopOnly.length });
+  for (const item of laptopOnly) {
+    const response = await get('/api/viewer/minutes/' + item.id, { signal: AbortSignal.timeout(120000) });
+    const document = response.status === 200 ? await response.json() : (await response.arrayBuffer(), null);
+    const passed = document?.id === item.id && document?.status === 'draft' && registry.sessions(item.id).length === 0;
+    report.archives.push({ id: item.id, passed, publisher: 'laptop', segments: document?.segment_count ?? null });
+    check('laptop archive ' + item.id.slice(0, 12), passed);
+  }
   for (const row of local) {
     // Whole documents reached 650 KB compressed, and at the 40 KB/s measured from the desktop on 2026-11-14 one took 16 seconds.
     // The page copy (minutesPage, 2026-11-16) is about a third of that.
@@ -50,8 +64,10 @@ try {
   check('foreign origin', (await get('/api/viewer/snapshot', { headers: { Origin: 'https://foreign.test' } })).status === 403);
   const snapshotResponse = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: vercel } });
   const snapshot = await snapshotResponse.json(); const etag = snapshotResponse.headers.get('etag');
-  check('desktop snapshot across Vercel origin', snapshotResponse.status === 200 && snapshot.streams.length === 13
-    && snapshotResponse.headers.get('access-control-allow-origin') === vercel, { channels: snapshot.streams.length });
+  // Every committee channel (14 since the plenary channel, 2026-12-10), taken from the list the viewer itself uses.
+  const channels = snapshot.streams.map(stream => stream.stream_id);
+  check('desktop snapshot across Vercel origin', snapshotResponse.status === 200 && channels.length === CHANNEL_IDS.length
+    && CHANNEL_IDS.every(id => channels.includes(id)) && snapshotResponse.headers.get('access-control-allow-origin') === vercel, { channels: channels.length });
   const cached = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: vercel, 'If-None-Match': etag } });
   check('conditional snapshot', cached.status === 304);
   const preflight = await get('/api/viewer/snapshot', { method: 'OPTIONS', headers: { Origin: vercel,
