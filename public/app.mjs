@@ -139,6 +139,7 @@ function renderChoices() {
       ...(active && state.health.get(id)?.status === 'correction_delayed' ? [' · 교정 지연'] : []));
     const meeting = label === names.stopped ? stream?.broadcast_id : null;
     minutes.hidden = !(meeting && minutesIds.has(meeting));
+    card.classList.toggle('has-minutes', !minutes.hidden);
     if (!minutes.hidden) minutes.href = '/minutes?meeting=' + encodeURIComponent(meeting);
     if (meeting && !minutesIds.has(meeting)) missingMinutes = true;
   }
