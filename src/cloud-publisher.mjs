@@ -186,8 +186,9 @@ export class CloudPublisher {
           && !this.control.outbox(summary.id)) {
           // The index lists the summary kept with each published archive. A meeting length added or changed since then is taken
           // into that summary; the archive itself is unchanged and is not sent again.
-          if (previous.summary.duration_ms !== summary.duration_ms || previous.summary.segment_count !== summary.segment_count) {
-            this.remember(summary.id, { ...previous, summary: { ...previous.summary, duration_ms: summary.duration_ms, segment_count: summary.segment_count } });
+          const listed = ['duration_ms', 'segment_count', 'first_speech_ms', 'recorded_until_ms'].filter(key => previous.summary[key] !== summary[key]);
+          if (listed.length) {
+            this.remember(summary.id, { ...previous, summary: { ...previous.summary, ...Object.fromEntries(listed.map(key => [key, summary[key]])) } });
             changed = true;
           }
           this.archiveDirty.delete(summary.id); continue;

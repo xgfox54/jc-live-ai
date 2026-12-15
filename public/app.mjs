@@ -67,6 +67,14 @@ const shortDay = date => {
   const [year, month, day] = date.split('-').map(Number);
   return month + '/' + day + '(' + '일월화수목금토'[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] + ')';
 };
+// "12/15(화) 10:03~13:15": an ended meeting's first sentence and the end of its recording, in Seoul time.
+const seoulIso = ms => new Date(ms + 9 * 3_600_000).toISOString();
+const airedSpan = item => {
+  if (!Number.isFinite(item?.first_speech_ms) || !Number.isFinite(item?.recorded_until_ms)) return '';
+  const from = seoulIso(item.first_speech_ms); const until = seoulIso(item.recorded_until_ms);
+  return shortDay(from.slice(0, 10)) + ' ' + from.slice(11, 16) + '~'
+    + (until.slice(0, 10) === from.slice(0, 10) ? '' : shortDay(until.slice(0, 10)) + ' ') + until.slice(11, 16);
+};
 const upcoming = () => (schedule?.items ?? []).filter(item => item.date >= seoulToday());
 async function api(path, options = {}) {
   const response = await liveTransport.fetch(path, options);
@@ -95,12 +103,12 @@ for (const id of ids) {
 let activeOnly = false;
 $('#active-filter').addEventListener('click', () => { activeOnly = !activeOnly; renderChoices(); });
 // Meetings with published minutes. A channel whose record ended links to its meeting only when the minutes list has it.
-let minutesIds = new Set(); let minutesAt = 0; let minutesLoading = false;
+let minutesIds = new Map(); let minutesAt = 0; let minutesLoading = false;
 async function loadMinutesIds() {
   minutesLoading = true; minutesAt = Date.now();
   try {
     const response = await fetch('/api/viewer/minutes', { signal: AbortSignal.timeout(10_000) });
-    if (response.ok) { minutesIds = new Set(((await response.json()).items ?? []).map(item => item.id)); renderChoices(); }
+    if (response.ok) { minutesIds = new Map(((await response.json()).items ?? []).map(item => [item.id, item])); renderChoices(); }
   } catch { /* the link stays hidden; the channel button still works */ } finally { minutesLoading = false; }
 }
 function renderChoices() {
@@ -133,11 +141,12 @@ function renderChoices() {
     const shown = document.createElement('span');
     if (label === planned) { shown.className = 'channel-when'; shown.textContent = when; } else shown.textContent = label;
     if (label === names.stopped) shown.className = 'record-ended';
+    const meeting = label === names.stopped ? stream?.broadcast_id : null;
+    const aired = document.createElement('span'); aired.className = 'channel-when'; aired.textContent = meeting ? airedSpan(minutesIds.get(meeting)) : '';
     const pill = document.createElement('span'); pill.className = 'status-pill';
     if (broadcast) { pill.dataset.broadcast = broadcast; pill.textContent = { scheduled: '방송 예정', live: '방송 중', ended: '방송 종료' }[broadcast]; }
-    status.replaceChildren(...(broadcast ? [pill] : []), ...(chosen ? ['✓ 시청 선택 · '] : []), shown,
+    status.replaceChildren(...(broadcast ? [pill] : []), ...(chosen ? ['✓ 시청 선택 · '] : []), shown, ...(aired.textContent ? [aired] : []),
       ...(active && state.health.get(id)?.status === 'correction_delayed' ? [' · 교정 지연'] : []));
-    const meeting = label === names.stopped ? stream?.broadcast_id : null;
     minutes.hidden = !(meeting && minutesIds.has(meeting));
     card.classList.toggle('has-minutes', !minutes.hidden);
     if (!minutes.hidden) minutes.href = '/minutes?meeting=' + encodeURIComponent(meeting);

@@ -174,7 +174,10 @@ export function minutesSummary(value) {
     session_count: int(s.session_count), publication_policy: 'ai-corrected-v1',
     // Broadcast time the minutes cover (src/viewer-minutes.mjs). Left out when absent, so a publisher that does not send it and
     // a reader that knows it compute the same publication hash.
-    ...(s.duration_ms === undefined || s.duration_ms === null ? {} : { duration_ms: int(s.duration_ms) }) };
+    ...(s.duration_ms === undefined || s.duration_ms === null ? {} : { duration_ms: int(s.duration_ms) }),
+    // On-air times of an ended meeting (first published sentence, end of recording), kept out the same way when absent.
+    ...(s.first_speech_ms === undefined || s.first_speech_ms === null ? {} : { first_speech_ms: int(s.first_speech_ms) }),
+    ...(s.recorded_until_ms === undefined || s.recorded_until_ms === null ? {} : { recorded_until_ms: int(s.recorded_until_ms) }) };
 }
 export function publicMinutes(value) {
   const s = obj(value); const summary = minutesSummary(s);

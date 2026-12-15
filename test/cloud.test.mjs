@@ -436,6 +436,28 @@ test('the minutes list gives the broadcast time a meeting covers, from the first
   // A summary without the field keeps none, so an older publisher and this reader hash the same index.
   const { duration_ms, ...older } = item; assert.equal('duration_ms' in minutesSummary(older), false);
 });
+test('an ended meeting lists when it was on air: its first sentence and the end of its last recording, without replay recoveries', async t => {
+  const f = fixture(t); const record = f.attach(1); f.segments(1, 2, 3);
+  const started = Date.UTC(2026, 11, 15, 1, 0);
+  f.store.saveSession({ session_id: 'session1', stream_id: 'ch1', state: 'running', started_ms: started });
+  f.minutes.flush();
+  // A meeting still being recorded has no end yet and lists neither time.
+  assert.equal('first_speech_ms' in viewerMinuteList(f.registry).find(entry => entry.id === record.id), false);
+  f.store.saveSession({ session_id: 'session1', stream_id: 'ch1', state: 'stopped', started_ms: started, ended_ms: started + 3_600_000 });
+  // A replay recovery of the same meeting runs a day later on the official video's clock and changes neither time.
+  f.registry.attach({ stream_id: 'ch1', name: record.title, broadcast_id: record.id }, { session_id: 'replay' });
+  f.store.saveSession({ session_id: 'replay', stream_id: 'ch1', state: 'stopped', started_ms: started + 86_400_000, ended_ms: started + 90_000_000,
+    replay_recovery: { media_url: null, from_ms: 0, to_ms: 5000, recovered_ms: started + 90_000_000 } });
+  const row = f.store.segment({ session_id: 'replay', stream_id: 'ch1', start_ms: 0, end_ms: 5000, raw_text: '복구 원문' });
+  f.store.correct(row.segment_id, { version: 1, origin: 'ai', text: '복구 발언' });
+  f.minutes.flush();
+  const item = viewerMinuteList(f.registry).find(entry => entry.id === record.id);
+  assert.equal(item.first_speech_ms, started + 10000); assert.equal(item.recorded_until_ms, started + 3_600_000);
+  assert.equal(minutesSummary(item).first_speech_ms, started + 10000); assert.equal(minutesSummary(item).recorded_until_ms, started + 3_600_000);
+  // A summary without the times keeps none, so an older publisher and this reader hash the same index.
+  const { first_speech_ms, recorded_until_ms, ...older } = item;
+  assert.equal('first_speech_ms' in minutesSummary(older) || 'recorded_until_ms' in minutesSummary(older), false);
+});
 test('a meeting published before meeting lengths existed gets its length in the index without its archive being sent again', async t => {
   const f = fixture(t, { desktop: true }); const record = f.attach(1); f.segments(1, 0, 3);
   f.store.saveSession({ session_id: 'session1', stream_id: 'ch1', state: 'stopped', input_end_reason: 'eof', queue_length: 0 });
