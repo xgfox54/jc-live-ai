@@ -6,7 +6,7 @@ import { AutomationTools } from './automation.mjs';
 import { AITools } from './ai-tools.mjs';
 import { Workspace } from './workspace.mjs';
 import './display.mjs';
-import { CHANNEL_IDS, committeeForChannel } from './committees.mjs';
+import { CHANNEL_IDS, committeeForChannel, channelNumber } from './committees.mjs';
 
 const $ = selector => document.querySelector(selector);
 const ids = CHANNEL_IDS;
@@ -26,7 +26,7 @@ async function api(path, options = {}) {
 }
 for (const selector of ['#register-channel', '#manage-channel', '#review-channel', '#sync-channel', '#import-channel']) {
   for (const id of ids) {
-    const option = document.createElement('option'); option.value = id; option.textContent = id.slice(2) + '. ' + committeeForChannel(id).name; $(selector).append(option);
+    const option = document.createElement('option'); option.value = id; option.textContent = Number(channelNumber(id)) + '. ' + committeeForChannel(id).name; $(selector).append(option);
   }
 }
 const tools = new AdminTools({ api, state, message, streams: () => streams, refresh: () => refresh() });
@@ -38,7 +38,7 @@ for (const id of ids) {
   const card = document.createElement('button'); card.className = 'admin-channel secondary';
   const title = document.createElement('strong'); const status = document.createElement('span'); card.append(title, status);
   card.addEventListener('click', () => { fillStream(id); $('#register-channel').focus(); });
-  $('#admin-list').append(card); cards.set(id, { card, title, status, number: Number(id.slice(2)) });
+  $('#admin-list').append(card); cards.set(id, { card, title, status, number: Number(channelNumber(id)) });
 }
 function fillStream(id) {
   const form = $('#register'); form.reset(); form.elements.stream_id.value = id; $('#manage-channel').value = id;

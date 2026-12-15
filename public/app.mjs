@@ -5,7 +5,7 @@ import { toggleSelection } from './selection.mjs';
 import { ViewerStage } from './viewer-stage.mjs';
 import { pollSnapshots, retryWithJitter } from './polling.mjs';
 import './display.mjs';
-import { CHANNELS, CHANNEL_IDS, committeeForChannel } from './committees.mjs';
+import { CHANNELS, CHANNEL_IDS, committeeForChannel, channelNumber } from './committees.mjs';
 import { KeywordAlerts } from './keyword-alerts.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -73,7 +73,7 @@ async function api(path, options = {}) {
 for (const id of ids) {
   const choice = document.createElement('button'); choice.className = 'channel-choice' + (committeeForChannel(id).general ? ' general-channel' : ''); choice.disabled = true;
   choice.setAttribute('aria-pressed', 'false');
-  const number = document.createElement('span'); number.className = 'channel-number'; number.textContent = id.slice(2).padStart(2, '0');
+  const number = document.createElement('span'); number.className = 'channel-number'; number.textContent = channelNumber(id);
   const name = document.createElement('strong'); const status = document.createElement('span'); status.className = 'channel-status';
   choice.append(number, name, status); $('#channels').append(choice); choices.set(id, { choice, name, status });
   choice.addEventListener('click', () => {
@@ -101,9 +101,15 @@ function renderChoices() {
     const planned = next && (next.status === 'live' ? '방송 중 · ' : '방송 예정 · ') + dayLabel(next.date) + ' ' + next.time;
     const current = state.status.get(id)?.state; const active = activeStates.includes(current);
     choice.hidden = activeOnly && !active && !chosen;
-    status.textContent = (chosen ? '✓ 시청 선택 · ' : '') + ((active ? names[current] : planned ?? names[current])
-      ?? (stream?.page_url ? '방송 주소 등록됨' : '방송 전 · 수신 대기'))
-      + (active && state.health.get(id)?.status === 'correction_delayed' ? ' · 교정 지연' : '');
+    const label = (active ? names[current] : planned ?? names[current]) ?? (stream?.page_url ? '방송 주소 등록됨' : '방송 전 · 수신 대기');
+    // Button colour follows the shown state: on air (collecting, or listed live), scheduled, or ended (2026-12-15).
+    const broadcast = active || next?.status === 'live' ? 'live' : planned ? 'scheduled'
+      : ['stopped', 'interrupted'].includes(current) ? 'ended' : '';
+    if (broadcast) choice.dataset.broadcast = broadcast; else delete choice.dataset.broadcast;
+    const shown = document.createElement('span'); shown.textContent = label;
+    if (label === names.stopped) shown.className = 'record-ended';
+    status.replaceChildren(...(chosen ? ['✓ 시청 선택 · '] : []), shown,
+      ...(active && state.health.get(id)?.status === 'correction_delayed' ? [' · 교정 지연'] : []));
   }
   $('#selection-count').textContent = selected.length + ' / 2 선택';
   if (loaded) {
@@ -126,7 +132,7 @@ function renderSchedule() {
       const title = document.createElement('span'); title.className = 'schedule-title'; title.textContent = item.title;
       const channel = document.createElement('span'); channel.className = 'schedule-channel';
       const committee = item.stream_id && committeeForChannel(item.stream_id);
-      channel.textContent = (item.status === 'live' ? '방송 중 · ' : '') + (committee ? item.stream_id.slice(2).padStart(2, '0') + ' ' + committee.name + ' 채널' : '위원회 채널 외 방송');
+      channel.textContent = (item.status === 'live' ? '방송 중 · ' : '') + (committee ? channelNumber(item.stream_id) + ' ' + committee.name + ' 채널' : '위원회 채널 외 방송');
       row.append(time, title, channel); rows.append(row);
     }
     day.append(heading, rows); return day;

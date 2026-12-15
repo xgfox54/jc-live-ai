@@ -1027,3 +1027,6 @@ export const PLENARY_CHANNEL = { id: 'P00', name: '본회의', stream_id: 'ch13'
 export const CHANNELS = [GENERAL_CHANNEL, PLENARY_CHANNEL, ...committees];
 export const CHANNEL_IDS = CHANNELS.map(committee => committee.stream_id);
 export const committeeForChannel = id => CHANNELS.find(committee => committee.stream_id === id);
+// The number shown for a channel is its place in CHANNELS (channel 0 is 00, the plenary 01, 의회운영위원회 02, ...).
+// Stream IDs (ch0, ch13, ch1, ...) stay as stored keys and are not shown (2026-12-15).
+export const channelNumber = id => String(CHANNEL_IDS.indexOf(id)).padStart(2, '0');
