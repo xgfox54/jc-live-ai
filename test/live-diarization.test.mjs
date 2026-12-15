@@ -136,7 +136,7 @@ test('late speaker updates preserve manual choices, AI provenance and public str
     assert.equal(store.annotateSpeakers(row.segment_id, { ...annotation, speaker_scope: 'another-broadcast' }), undefined);
     const manual = store.segments({ stream: 'ch1' }).items[0];
     const cleared = store.speaker(row.segment_id, manual.version, null);
-    assert.equal(speakerText(viewerSegment(cleared)), '참여자 미확인');
+    assert.equal(speakerText(viewerSegment(cleared)), '발언자 미확인');
     assert.deepEqual(viewerSegment(cleared).speaker_ids, []);
   } finally { store.close(); }
 });

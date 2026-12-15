@@ -306,6 +306,10 @@ export class Scheduler {
               ready_ms: Date.now(), audio_received_ms: job.received_ms, timestamp_quality: 'chunk-envelope',
               queue_ms: Math.max(0, started - job.enqueued_ms), inference_ms: result.inference_ms,
               recognition_wait_ms: job.recognition_wait_ms ?? 0,
+              // Whisper's own pieces with their times, so a sentence holding a change of speaker can be split later.
+              ...(result.spans.length > 1 && !dropped && main_text === recognized_text ? { recognized_spans: result.spans.slice(0, 40)
+                .filter(span => Number.isFinite(span.start_ms) && Number.isFinite(span.end_ms) && span.text?.trim())
+                .map(span => ({ start_ms: job.start_ms + span.start_ms, end_ms: Math.min(job.end_ms, job.start_ms + span.end_ms), text: span.text.trim() })) } : {}),
               latency_ms: Date.now() - job.received_ms + job.unique_s * 1000, ...evidence });
             if (job.epoch === c.timeline_epoch) c.last_speech_segment_end = job.end_ms;
           }

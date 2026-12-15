@@ -70,7 +70,17 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
     // Final identity is a separate overlay; stored diarization and raw text are unchanged.
     item.speaker_id = identity ? 1 + parseInt(identity.key.slice(7, 9), 16) % 8 : null;
   }
-  const paragraphs = paragraphsOf(transcript);
+  // A sentence split at a change of voice after the meeting is shown as its parts, each with its own speaker (2026-12-15).
+  const sourceStart = new Map(segments.map(segment => [segment.segment_id, segment.start_ms]));
+  const expanded = !finalReview?.parts ? transcript : transcript.flatMap(item => {
+    const parts = finalReview.parts[item.segment_id];
+    if (!Array.isArray(parts) || parts.length < 2) return [item];
+    const shift = item.start_ms - sourceStart.get(item.segment_id);
+    return parts.map((part, index) => ({ ...item, part: index, start_ms: part.start_ms + shift, end_ms: part.end_ms + shift, text: part.text,
+      speaker_name: part.name ?? null, speaker_role: part.role ?? null, speaker_key: part.key ?? null,
+      speaker_id: part.key ? 1 + parseInt(part.key.slice(7, 9), 16) % 8 : null, speaker_state: part.key ? 'assigned' : 'unknown' }));
+  });
+  const paragraphs = paragraphsOf(expanded);
   const words = new Map();
   for (const item of paragraphs) for (const word of new Set(item.text.match(/[가-힣]{2,}|[A-Za-z]{3,}/g) ?? []))
     words.set(word, (words.get(word) ?? 0) + 1);

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './validate.mjs';
 import { peopleCandidates } from './people-reference.mjs';
 import { committees } from '../public/committees.mjs';
-import { acousticOverlay, voiceCandidates } from './speaker-acoustics.mjs';
+import { acousticOverlay, voiceCandidates, groupNames, groupIdentities, sentenceParts, updateProfiles, profileMatches } from './speaker-acoustics.mjs';
 import { decisionOverlay } from './speaker-decisions.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -33,12 +33,16 @@ export const SETTLE_MS = 600_000;
 // v11: constituency introductions; the rest of a call split into the next group; voice names never contradict rule
 //      evidence or name a member other than the one whose turn it is.
 // v12: a mixed first group of a turn no longer breaks the link to the member's next labeled group.
-export const REVIEW_METHOD = 'grounded-segment-review-v12';
+// v13 (2026-12-15, scored on the official minutes of three meetings): later turns of an exchange are linked by the
+//      post-meeting voice groups when the recordings were analysed; committee calls "○○○ 위원님, 시작하십시오",
+//      "○○○ 국장님, 발언대로 나와 주십시오" and a member addressing "○○과장님께 여쭙겠습니다"; an official answering by job
+//      title is the one roster official with that title.
+export const REVIEW_METHOD = 'grounded-segment-review-v13';
 // Shown on a review that waited for a channel taking in speech (SpeakerAcoustics.deferred).
 export const CAPTURE_WAIT = '방송 수집 중이라 원음 분석을 미뤘습니다. 수집이 끝나거나 발언 없이 10분이 지나면 다시 시작합니다.';
 // Results from these earlier rules stay public until the current rules have reviewed the meeting again.
 // v10 is left out: its voice names could carry one member's name into the next member's speech.
-export const PREVIOUS_METHODS = ['grounded-segment-review-v11', 'grounded-segment-review-v11-revalidated', 'grounded-segment-review-v9', 'grounded-segment-review-v9-revalidated', 'grounded-segment-review-v7', 'grounded-segment-review-v7-revalidated', 'grounded-segment-review-v6', 'grounded-segment-review-v6-revalidated'];
+export const PREVIOUS_METHODS = ['grounded-segment-review-v12', 'grounded-segment-review-v11', 'grounded-segment-review-v11-revalidated', 'grounded-segment-review-v9', 'grounded-segment-review-v9-revalidated', 'grounded-segment-review-v7', 'grounded-segment-review-v7-revalidated', 'grounded-segment-review-v6', 'grounded-segment-review-v6-revalidated'];
 const EXCHANGE_MS = { floor: 900_000, self: 300_000, reply: 300_000 };
 export function finalReadiness(registry, id, ai = {}, now = Date.now()) {
   const sessions = registry.sessions(id);
@@ -126,6 +130,7 @@ export function identityAnchors(rows, people, record) {
   const add = (row, index, person, kind, quote) => {
     if (!anchors.some(item => item.index === index && item.name === person.name && item.kind === kind)) anchors.push({ id: row.segment_id, index, name: person.name, kind, quote: quote.trim() });
   };
+  const replies = [];
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]; const text = row.corrected_text; const joined = joinedText(rows, index);
     // A match counts for this group only when the name itself is in this group.
@@ -178,20 +183,31 @@ export function identityAnchors(rows, people, record) {
     for (const match of text.matchAll(/순서에\s*따라\s+([가-힣]{2,4})\s*의원님?\s*\./g)) {
       const person = resolveName(match[1], people); if (person?.role === 'member') add(row, index, person, 'floor', match[0]);
     }
+    // Committee chairs also call the next questioner with "○○○ 위원님, 시작하십시오" or "추가 질의하시겠습니까", or end
+    // their procedure with the bare name ("자료를 요구해 주시기 바랍니다. 김태현 위원님.").
+    for (const match of joined.matchAll(/(?<![가-힣])([가-힣]{2,4})\s*(?:위원|의원)님[,.]?\s*(?:(시작하십시오|시작해\s*주십시오|질의하십시오|말씀하십시오|추가\s*질의(?:하시겠습니까|하십시오|해\s*주십시오))|[.!]?\s*$)/g)) {
+      if (!here(match, match[1]) || match[0].includes('서면')) continue;
+      const person = resolveName(match[1], people); if (person?.role !== 'member') continue;
+      const bare = !match[2];
+      if (bare && !(text.match(COMMITTEE_PRESIDING) || text.match(PRESIDING))) continue;
+      const at = bare || match.index + match[0].length > text.length ? index + 1 : index;
+      if (rows[at]) add(rows[at], at, person, 'floor', match[0]);
+    }
+    // A committee chair calls an official to the stand by name and title, in either order.
+    for (const match of joined.matchAll(new RegExp('(?<![가-힣])(?:([가-힣]{3})\\s+(' + OFFICIAL_TITLE + ')|(' + OFFICIAL_TITLE + ')\\s+([가-힣]{3}))(?:님|께서는?)[^.!?]{0,40}(?:나오셔서|나와\\s*주|발언대|답변해\\s*주|답변하여\\s*주|답변\\s*부탁|인사\\s*말씀)', 'g'))) {
+      const name = match[1] ?? match[4]; const title = (match[2] ?? match[3]).trim();
+      if (!here(match, name) || resolveName(name, people)?.role === 'member') continue;
+      let person = people.find(item => item.name === name) ?? resolveName(name, people.filter(item => item.role === 'official'), 'official');
+      if (!person) { person = { name, role: 'official', title, source: 'call' }; people.push(person); }
+      if (rows[index + 1]) add(rows[index + 1], index + 1, person, 'floor', match[0]);
+    }
     if (governor) for (const match of joined.matchAll(/(?<![가-힣])도지사님?께서는?[^.!?]{0,40}나오셔서[^.!?]{0,20}답변해\s*주시/g)) {
       if (match.index >= text.length) continue;
       const at = match.index + match[0].length > text.length ? index + 1 : index;
       add(rows[at], at, governor, 'floor', match[0]);
     }
     // Only explicit requests identify an answerer. A job title mentioned during a report does not.
-    for (const match of text.matchAll(/(?<![가-힣])([가-힣]{0,30}(?:국장|실장|과장|원장|본부장|시장|교육감))님?[^.!?]{0,50}(?:답변해\s*주시기|답변해\s*주세요|답변\s*부탁)/g)) {
-      const title = match[1];
-      const choices = people.filter(person => person.attendance && person.role === 'official' && person.title.endsWith(title));
-      const next = rows[index + 1];
-      if (choices.length === 1 && next && next.session_id === row.session_id && next.timeline_epoch === row.timeline_epoch
-        && next.start_ms - row.end_ms <= 15000 && dominantSpeaker(next) && dominantSpeaker(next) !== dominantSpeaker(row))
-        add(row, index, choices[0], 'reply', match[0]);
-    }
+    replies.push(index);
     const presiding = text.match(PRESIDING); const officer = officers.get(row.session_id);
     const plenary = officer && !GREETING.test(text) ? text.match(PLENARY_PRESIDING) : null;
     const chaired = chairs.length === 1 && !GREETING.test(text) ? presiding ?? text.match(PLENARY_PRESIDING) ?? text.match(COMMITTEE_PRESIDING) : null;
@@ -200,6 +216,23 @@ export function identityAnchors(rows, people, record) {
     else if (presiding) anchors.push({ id: row.segment_id, index, name: '', kind: 'stop', quote: presiding[0] });
     const introduction = text.match(INTRODUCTION);
     if (introduction && !anchors.some(anchor => anchor.index === index && anchor.kind === 'self')) anchors.push({ id: row.segment_id, index, name: '', kind: 'boundary', quote: introduction[0] });
+  }
+  // Second pass: officials who introduced themselves or were called by name anywhere in the meeting are known by title.
+  for (const index of replies) {
+    const row = rows[index]; const text = row.corrected_text;
+      // A member calling an official by job title to the stand ("안전관리과장님 나오셨습니까?") also asks that official to answer.
+      // "○○국장님께 질의하겠습니다" does not: the member goes on asking (7 of 7 wrong on the 24 November gold).
+      // The one roster official with that title is used; dated attendance lists come first.
+      for (const match of text.matchAll(/(?<![가-힣])([가-힣]{0,30}(?:국장|실장|과장|원장|본부장|시장|교육감|단장|담당관|교육장))님?(?:[^.!?]{0,50}(?:답변해\s*주시기|답변해\s*주세요|답변\s*부탁)|\s*(?:나오셨습니까|나와\s*주))/g)) {
+        const title = match[1];
+        const officials = people.filter(person => person.role === 'official' && String(person.title ?? '').endsWith(title));
+        const attending = officials.filter(person => person.attendance);
+        const choices = attending.length ? attending : officials;
+        const next = rows[index + 1];
+        if (choices.length === 1 && next && next.session_id === row.session_id && next.timeline_epoch === row.timeline_epoch
+          && next.start_ms - row.end_ms <= 15000 && dominantSpeaker(next) && dominantSpeaker(next) !== dominantSpeaker(row))
+          add(row, index, choices[0], 'reply', match[0]);
+      }
   }
   return anchors;
 }
@@ -408,7 +441,10 @@ export class FinalSpeakerReview {
       // Offline clusters may merge different people. Keep text evidence independent of those clusters.
       const people = peopleCandidates(record, this.directory, this.review.get('speaker-roster:' + id)?.people);
       const people_hash = hash(people);
-      const anchors = identityAnchors(rows, people, record); const assignments = {};
+      // The post-meeting voice groups link the later turns of an exchange when they exist; they were purer than the live
+      // diarization numbers, which are capped at eight and reused within a meeting (2026-12-15).
+      const linkRows = acoustic.features?.length ? acousticOverlay(rows, acoustic.features) : rows;
+      const anchors = identityAnchors(linkRows, people, record); const assignments = {};
       const previous = this.review.get('final-speakers:' + id);
       const reusable = previous?.source_hash === job.source_hash && previous.source_guard === job.source_guard
         ? previous.text_assignments ?? previous.assignments : {};
@@ -418,12 +454,12 @@ export class FinalSpeakerReview {
         if (finalSourceGuard(this.registry, id) !== job.source_guard) throw new Error('검토 중 회의록이나 수집 상태가 변경됐습니다.');
         const first = rows.indexOf(batch[0]); const last = first + batch.length;
         // Rules decide which person each group could be; groups without a candidate stay unresolved without a model call.
-        const candidates = new Map(batch.map((row, offset) => [row.segment_id, candidatesFor(first + offset, rows, anchors)]));
+        const candidates = new Map(batch.map((row, offset) => [row.segment_id, candidatesFor(first + offset, linkRows, anchors)]));
         let targets = batch.filter(row => candidates.get(row.segment_id).length);
         Object.assign(assignments, Object.fromEntries(batch.map(row => [row.segment_id, null])));
         if (targets.length && reusable) {
           const checked = validateAssignments({ assignments: targets.map(row => ({ id: row.segment_id,
-            name: reusable[row.segment_id]?.name ?? null, evidence_id: reusable[row.segment_id]?.evidence_id ?? null })) }, targets, rows, people, anchors);
+            name: reusable[row.segment_id]?.name ?? null, evidence_id: reusable[row.segment_id]?.evidence_id ?? null })) }, targets, linkRows, people, anchors);
           Object.assign(assignments, checked); job.reused = (job.reused ?? 0) + Object.values(checked).filter(Boolean).length;
           targets = targets.filter(row => !checked[row.segment_id]);
         }
@@ -439,7 +475,7 @@ export class FinalSpeakerReview {
         let reviewed = null;
         job.sent = (job.sent ?? 0) + 1;
         for (let attempt = 0; attempt < 2 && !reviewed; attempt++) {
-          try { reviewed = validateAssignments(await this.ai.requestText(messages, settings, AbortSignal.any([signal, AbortSignal.timeout(180000)])), targets, rows, people, anchors); }
+          try { reviewed = validateAssignments(await this.ai.requestText(messages, settings, AbortSignal.any([signal, AbortSignal.timeout(180000)])), targets, linkRows, people, anchors); }
           catch (error) { signal.throwIfAborted(); if (attempt) job.skipped++; }
         }
         Object.assign(assignments, reviewed ?? {});
@@ -460,17 +496,46 @@ export class FinalSpeakerReview {
       const offlinePeople = structuredClone(people); const offlineAnchors = identityAnchors(offlineRows, offlinePeople, record);
       // Voice similarity is the weakest evidence. It never names a group that rule evidence gives to other people, nor a
       // member other than the one whose turn it is; officials answer and the presiding officer speaks in any turn.
-      const owners = turnOwners(rows, anchors, people, this.registry.sessions(id));
+      const owners = turnOwners(linkRows, anchors, people, this.registry.sessions(id));
       const presiders = new Set(anchors.filter(anchor => anchor.kind === 'chair').map(anchor => anchor.name));
       let voice_assigned = 0;
       rows.forEach((row, index) => {
         const identity = voices[row.segment_id];
         if (!identity || assignments[row.segment_id] || blocked.has(row.segment_id)) return;
-        const named = new Set([...candidatesFor(index, rows, anchors), ...candidatesFor(index, offlineRows, offlineAnchors)].map(candidate => candidate.name));
+        const named = new Set([...candidatesFor(index, linkRows, anchors), ...candidatesFor(index, offlineRows, offlineAnchors)].map(candidate => candidate.name));
         if (named.size && !named.has(identity.name)) return;
         if (owners[index] && identity.role === 'member' && identity.name !== owners[index] && !presiders.has(identity.name)) return;
         assignments[row.segment_id] = identity; voice_assigned++;
       });
+      // Voices recorded in earlier meetings (rule evidence or administrator names only) for people on this meeting's roster.
+      const profilesOn = this.acoustics?.config?.speakerProfiles !== false;
+      const remembered = profilesOn ? profileMatches(acoustic.features ?? [], this.review.get('speaker-profiles'), people) : {};
+      // A voice group named by at least two reviewed sentences names its other sentences under the same limits as voice names.
+      const grouped = groupNames(acoustic.features ?? [], { ...remembered, ...text_assignments }); let group_assigned = 0;
+      rows.forEach((row, index) => {
+        const identity = grouped[row.segment_id];
+        if (!identity || assignments[row.segment_id] || blocked.has(row.segment_id)) return;
+        const named = new Set(candidatesFor(index, linkRows, anchors).map(candidate => candidate.name));
+        if (named.size && !named.has(identity.name)) return;
+        if (owners[index] && identity.role === 'member' && identity.name !== owners[index] && !presiders.has(identity.name)) return;
+        // A member name reached through a voice link alone needs that member's own turn, the presiding officer included.
+        if (identity.via === 'link' && identity.role === 'member' && identity.name !== owners[index]) return;
+        assignments[row.segment_id] = identity; group_assigned++;
+      });
+      let profile_assigned = 0;
+      rows.forEach((row, index) => {
+        const identity = remembered[row.segment_id];
+        if (!identity || assignments[row.segment_id] || blocked.has(row.segment_id)) return;
+        const named = new Set(candidatesFor(index, linkRows, anchors).map(candidate => candidate.name));
+        if (named.size && !named.has(identity.name)) return;
+        if (identity.role === 'member' && owners[index] && identity.name !== owners[index] && !presiders.has(identity.name)) return;
+        assignments[row.segment_id] = identity; profile_assigned++;
+      });
+      // A sentence holding a change of voice is split, and each part takes the name of its voice group (step 2, 2026-12-15).
+      const identities = groupIdentities(acoustic.features ?? [], text_assignments);
+      const featureOf = new Map((acoustic.features ?? []).map(feature => [feature.segment_id, feature]));
+      const parts = {};
+      for (const row of rows) { if (blocked.has(row.segment_id)) continue; const value = sentenceParts(row, featureOf.get(row.segment_id), identities); if (value) parts[row.segment_id] = value; }
       // These disagreements are administrator review candidates, never replacement identities.
       const acoustic_conflicts = offlineRows.flatMap((row, index) => {
         const names = candidatesFor(index, offlineRows, offlineAnchors).map(candidate => candidate.name);
@@ -479,13 +544,21 @@ export class FinalSpeakerReview {
       });
       const assigned = Object.values(assignments).filter(Boolean).length;
       const result = { ...job, phase: assigned === rows.length ? 'complete' : 'partial', updated_ms: Date.now(),
-        assigned, unresolved: rows.length - assigned, assignments, text_assignments, voice_assigned,
+        assigned, unresolved: rows.length - assigned, assignments, text_assignments, voice_assigned, group_assigned, profile_assigned, parts,
         people, people_hash, acoustic_conflicts, method: REVIEW_METHOD,
         // What the review was made from, so that its names for unchanged sentences stay in force after a later change
         // (BroadcastRegistry.keptSpeakers).
         versions: Object.fromEntries(rows.map(row => [row.segment_id, row.version])), roster_version: this.review.get('speaker-roster:' + id)?.version ?? 0,
         meeting: [record.stream_id ?? null, record.committee ?? null, record.scheduled_at ?? null] };
       if (previous) this.review.save('final-speakers-history:' + id + ':' + job.started_ms, previous);
+      if (profilesOn && acoustic.features?.length) {
+        // Rule evidence reviewed by the model, plus administrator names. Voice-derived names copy their evidence fields, so
+        // they are left out by starting from text_assignments, not from the final assignments.
+        const administrator = Object.fromEntries(Object.entries(decisionOverlay({ assignments: {} }, decisions, rows)?.assignments ?? {})
+          .filter(([, identity]) => identity?.method === 'administrator').map(([key, identity]) => [key, { ...identity, evidence_kind: 'administrator' }]));
+        const confirmed = { ...Object.fromEntries(Object.entries(text_assignments).filter(([, identity]) => identity)), ...administrator };
+        this.review.save('speaker-profiles', updateProfiles(this.review.get('speaker-profiles'), acoustic.features, confirmed, id));
+      }
       this.review.save('final-speakers:' + id, result); this.review.save('speaker-job:' + id, { ...job, phase: result.phase, updated_ms: result.updated_ms });
       this.review.store.audit?.({ action: 'speakers.final-review', broadcast_id: id, assigned, unresolved: result.unresolved });
       this.review.store.emit('broadcast', id);

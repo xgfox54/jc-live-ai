@@ -202,7 +202,7 @@ test('glossary import has immutable provenance and dated official references are
 });
 
 test('live labels use temporary numbers; ended unknown labels never imply identity', () => {
-  assert.equal(speakerText({ speaker_id: 2 }), '참여자 2');
+  assert.equal(speakerText({ speaker_id: 2 }), '임시 발언자 2');
   assert.equal(speakerText({ speaker_id: 2, speaker_final: true }), '발언자 미확인');
 });
 
@@ -397,7 +397,9 @@ test('a voice match never names a member other than the one whose turn it is; of
     // Then: 이경심's voice does not name the line in 정다운's turn; the official's answer keeps its voice name.
     const result = f.registry.finalSpeakers(f.id);
     assert.deepEqual(ids.map(id => result.assignments[id]?.name ?? null), ['이경심', '이경심', null, '정다운', null, '홍길동', '홍길동', '홍길동']);
-    assert.equal(result.voice_assigned, 1);
+    // Since v13 the post-meeting voice group links the official's later answer to the introduction, so rule evidence names it
+    // before voice matching runs.
+    assert.equal(result.assignments[ids[7]].evidence_kind, 'self'); assert.equal(result.voice_assigned, 0);
   } finally { await f.close(); }
 });
 test('a current review is not repeated; a new administrator decision starts it again', async () => {

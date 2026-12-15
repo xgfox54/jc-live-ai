@@ -140,6 +140,9 @@
 <h4>발언자 원음 확인과 이름 지정</h4>
 <p class="help">종료 후 원음 전체를 CPU로 다시 분석합니다. 실시간 번호는 이름 연결 기준으로 사용하지 않습니다. 같은 목소리의 구간도 적용 목록과 원음을 확인한 뒤 저장해 주세요.</p>
 <button id="speaker-review-refresh" class="secondary">발언자 목록 새로고침</button><p id="speaker-review-status" class="help" role="status"></p>
+<section id="speaker-review-queue" class="speaker-queue" aria-labelledby="speaker-queue-title" hidden><h5 id="speaker-queue-title">먼저 확인할 구간</h5>
+<p class="help">이름 충돌 구간과, 이름이 없는 목소리 중 발언이 긴 순서입니다. 목소리 항목을 누르면 대표 구간과 '같은 목소리의 구간 검토'가 선택됩니다. 원음을 듣고 이름을 넣은 뒤 적용할 구간을 확인해 저장해 주세요.</p>
+<ol id="speaker-queue-list"></ol></section>
 <form id="speaker-review-form" class="fields">
 <label>구간 검색<input id="speaker-review-query" type="search" maxlength="200" placeholder="발언 내용이나 확인된 이름"></label>
 <label class="check"><input id="speaker-review-unknown" type="checkbox" checked> 미확인 구간만 표시</label>

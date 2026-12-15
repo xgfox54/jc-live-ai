@@ -99,6 +99,16 @@ export class Workspace {
       + (view.conflicts ? ' · 음성 분석과 문장 근거 불일치 ' + view.conflicts + '구간' : '')
       + (view.acoustic ? ' · 원음 분석 ' + (view.acoustic.phase === 'complete' ? '완료' : '대기') + ' · 원음 미확보 ' + view.acoustic.missing + '세션' : ' · 종료 후 원음 분석 대기');
     $('#speaker-review-undo').disabled = !view.version;
+    const items = new Map(view.items.map(item => [item.segment_id, item]));
+    const entries = [...(view.queue?.conflicts ?? []).map(segment => ({ segment, mode: 'one', label: '이름 충돌' })),
+      ...(view.queue?.groups ?? []).map(group => ({ segment: group.segment_id, mode: 'similar',
+        label: '이름 없는 목소리 · ' + group.rows + '구간 · ' + Math.max(1, Math.round(group.seconds / 60)) + '분' }))].filter(entry => items.has(entry.segment));
+    $('#speaker-review-queue').hidden = !entries.length;
+    $('#speaker-queue-list').replaceChildren(...entries.map(entry => {
+      const item = items.get(entry.segment); const button = element('button', entry.label + ' · ' + item.text.slice(0, 60), 'secondary');
+      button.type = 'button'; button.addEventListener('click', () => this.pickSpeaker(item, entry.mode));
+      const line = document.createElement('li'); line.append(button); return line;
+    }));
     $('#speaker-review-people').replaceChildren(...view.candidates.map(person => new Option(person.name + ' ' + person.title, person.name)));
     $('#speaker-roster').value = roster.people.map(p => [p.name, ({ member: '의원', official: '공무원', unknown: '기타' })[p.role], p.title, p.as_of, p.source].join(' | ')).join('\n');
     $('#speaker-roster-status').textContent = '직접 확인한 참석자 ' + roster.people.length + '명';
@@ -115,6 +125,11 @@ export class Workspace {
       + (item.identity?.name ?? '발언자 미확인') + (item.conflict_candidates?.length ? ' (원음 검토 필요)' : '') + ' · ' + item.text.slice(0, 80), item.segment_id)));
     if (items.some(item => item.segment_id === selected)) select.value = selected;
     if (items.length > 300) this.message('앞의 300구간을 표시합니다. 검색어로 범위를 좁혀 주세요.');
+  }
+  pickSpeaker(item, mode) {
+    $('#speaker-review-unknown').checked = false; $('#speaker-review-cues').checked = false; $('#speaker-review-query').value = item.text.slice(0, 50);
+    this.filterSpeakers(); $('#speaker-review-segment').value = item.segment_id; $('#speaker-review-mode').value = mode;
+    $('#speaker-review-name').value = ''; $('#speaker-review-segment').focus(); $('#speaker-review-form').scrollIntoView({ block: 'center' });
   }
   async openSpeaker(item) {
     await this.loadSpeakers(); $('#speaker-review-unknown').checked = false; $('#speaker-review-cues').checked = false; $('#speaker-review-query').value = item.corrected_text?.slice(0, 50) ?? '';

@@ -29,7 +29,19 @@ export class SpeakerDecisions {
     const record = this.review.record(id); const current = this.current(id); const acoustic = this.review.get('speaker-acoustics:' + id);
     const final = this.registry.finalSpeakers(id); const rows = this.registry.publishedSegments(id);
     const conflicts = new Map((final?.acoustic_conflicts ?? []).map(item => [item.segment_id, item.candidates]));
-    return { version: current.version, analysis_version: acoustic?.signature ?? null,
+    // Review queue (2026-12-15): name conflicts first, then the unnamed voice groups with the most clean speech, each with the
+    // sentence that has the longest single-voice audio as its sample. One confirmation of a group covers its similar sentences.
+    const versions = new Map(rows.map(row => [row.segment_id, row.version])); const groups = new Map();
+    for (const feature of acoustic?.phase === 'complete' ? acoustic.features : []) {
+      if (versions.get(feature.segment_id) !== feature.version || final?.assignments?.[feature.segment_id] || feature.mixed || feature.purity < .9 || feature.voiced_s < 3) continue;
+      const group = groups.get(feature.cluster) ?? { rows: 0, seconds: 0, sample: null };
+      group.rows++; group.seconds += feature.voiced_s; if (!group.sample || feature.voiced_s > group.sample.voiced_s) group.sample = feature;
+      groups.set(feature.cluster, group);
+    }
+    const queue = { conflicts: [...conflicts.keys()].slice(0, 20),
+      groups: [...groups.values()].filter(group => group.rows >= 2).sort((a, b) => b.seconds - a.seconds).slice(0, 12)
+        .map(group => ({ segment_id: group.sample.segment_id, rows: group.rows, seconds: Math.round(group.seconds) })) };
+    return { version: current.version, queue, analysis_version: acoustic?.signature ?? null,
       acoustic: acoustic ? { phase: acoustic.phase, method: acoustic.method, stats: acoustic.stats, missing: acoustic.missing.length } : null,
       candidates: peopleCandidates(record, this.directory, this.review.get('speaker-roster:' + id)?.people),
       total: rows.length, unresolved: rows.filter(row => !final?.assignments?.[row.segment_id]).length, conflicts: conflicts.size,
