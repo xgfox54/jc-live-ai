@@ -13,6 +13,8 @@ export class Scheduler {
     this.metrics = { jobs: 0, silence: 0, near_silence: 0, gaps: 0, errors: 0, unique_audio_s: 0, inferred_audio_s: 0 };
     this.samples = []; this.started_ms = Date.now(); this.finishes = new Set();
     this.recognizing = 0; this.recognitionWaiters = [];
+    // Speaker results still being computed, by recovery key, so an engine retry of the same chunk reuses its result.
+    this.diarizations = new Map();
     this.recovery = new RecoveryQueue(store); this.closed = false;
     for (const { job, session } of this.recovery.restore()) {
       if (this.recovery.hasSegment(job)) { this.recovery.complete(job); continue; }
@@ -133,7 +135,9 @@ export class Scheduler {
     if (c.state === 'draining' && c.queue.length === 0 && !c.inflight && !c.finishing) {
       if (this.diarizer) {
         c.finishing = true;
-        const task = this.diarizer.finish(c).then(result => { if (result) c.diarization = result; }).finally(() => {
+        // The channel's last speaker requests run first; finish closes the speaker cache after them.
+        const task = (c.diarization_tail ?? Promise.resolve()).then(() => this.diarizer.finish(c))
+          .then(result => { if (result) c.diarization = result; }).finally(() => {
           c.state = 'stopped'; c.ended_ms = Date.now(); this.save(c); this.finishes.delete(task);
         });
         this.finishes.add(task);
@@ -196,16 +200,61 @@ export class Scheduler {
       if (next) next(); else this.recognizing--;
     }
   }
+  // Speaker diarization runs beside recognition (2026-12-15). One CPU process diarizes every channel in turn. On 15 December
+  // seven committee streams needed about 43 chunks a minute; recognition waited for each speaker result and managed about 40, so
+  // captions fell two minutes behind while Whisper took 0.3 s a chunk. Recognition now waits at most diarizationWaitMs (none
+  // while the channel's earlier speaker requests are still running); a later result is written onto the stored sentence.
+  // A channel's chunks reach the diarizer in order. Past diarizationBacklogChunks waiting chunks a chunk gets no speaker label.
+  diarize(c, job) {
+    if (job.partial || !this.diarizer) return null;
+    if (Object.hasOwn(job, 'diarization_result')) return Promise.resolve(job.diarization_result);
+    const key = this.recovery.key(job);
+    const known = this.diarizations.get(key);
+    if (known) return known;
+    if ((c.diarization_backlog ?? 0) >= (this.config.diarizationBacklogChunks ?? 18)) {
+      this.metrics.diarization_skipped = (this.metrics.diarization_skipped ?? 0) + 1;
+      return Promise.resolve({ speaker_id: null, speaker_state: 'unavailable', speaker_method: 'nemotron-streaming',
+        speaker_scope: null, speaker_turns: [], diarization_error: 'Live diarization backlog' });
+    }
+    c.diarization_backlog = (c.diarization_backlog ?? 0) + 1;
+    const task = (c.diarization_tail ?? Promise.resolve()).then(() => this.diarizer.process(job))
+      .catch(() => ({ speaker_state: 'unavailable', speaker_turns: [] }))
+      .then(result => { job.diarization_result = result; return result; })
+      .finally(() => { c.diarization_backlog--; });
+    c.diarization_tail = task; this.diarizations.set(key, task);
+    return task;
+  }
+  settleDiarization(job) { if (!job.partial) this.diarizations.delete(this.recovery.key(job)); }
+  lateSpeakers(c, job, segment, result) {
+    if (!result) return;
+    if (job.epoch === c.timeline_epoch) c.diarization = { state: result.speaker_state, scope: result.speaker_scope ?? null,
+      processed_until_ms: result.processed_until_ms ?? null, error: result.diarization_error ?? null };
+    if (!segment) return;
+    try {
+      this.store.annotateSpeakers(segment.segment_id, { speaker_scope: result.speaker_scope ?? null, speaker_id: result.speaker_id ?? null,
+        speaker_state: result.speaker_state, speaker_turns: result.speaker_turns ?? [], speaker_method: result.speaker_method ?? 'nemotron-streaming',
+        speaker_timestamp_quality: result.speaker_timestamp_quality });
+    } catch { /* an invalid late label leaves the sentence pending; the session end marks it unavailable */ }
+  }
   async run(c, job) {
         const started = Date.now();
         try {
           const diarizationStarted = Date.now();
-          if (!Object.hasOwn(job, 'diarization_result')) {
-            job.diarization_result = !job.partial && this.diarizer
-              ? await this.diarizer.process(job).catch(() => ({ speaker_state: 'unavailable', speaker_turns: [] })) : null;
+          const busyBefore = (c.diarization_backlog ?? 0) > 0;
+          const diarization = this.diarize(c, job);
+          let speakers = null; let deferred = false;
+          if (diarization) {
+            const waitMs = busyBefore ? 0 : (this.config.diarizationWaitMs ?? 1500);
+            let timer; const late = Symbol('late');
+            const first = await Promise.race([diarization, new Promise(resolve => { timer = setTimeout(resolve, waitMs, late); })]);
+            clearTimeout(timer);
+            if (first === late) {
+              deferred = true; this.metrics.diarization_deferred = (this.metrics.diarization_deferred ?? 0) + 1;
+              speakers = { speaker_id: null, speaker_state: 'pending', speaker_method: 'nemotron-streaming', speaker_scope: null,
+                speaker_turns: [], speaker_deferred: true };
+            } else speakers = first;
           }
           const diarizationElapsed = Date.now() - diarizationStarted;
-          const speakers = job.diarization_result;
           const gate = this.config.speechGate === true || this.config.silenceRms > 0;
           const acoustic_activity = gate && this.vad ? await this.vad.process(job) : undefined;
           let activity = gate ? speechActivity(job.pcm, speakers, { ...job, acoustic_activity }) : { state: 'unknown', method: 'disabled' };
@@ -218,7 +267,7 @@ export class Scheduler {
           const silent = activity.state === 'silence';
           const result = silent ? { spans: [], inference_ms: 0 } : await this.recognize(job);
           const evidence = { ...(speakers ?? {}), speech_activity: activity };
-          if (speakers) c.diarization = { state: speakers.speaker_state, scope: speakers.speaker_scope,
+          if (speakers && !deferred) c.diarization = { state: speakers.speaker_state, scope: speakers.speaker_scope,
             processed_until_ms: speakers.processed_until_ms, error: speakers.diarization_error ?? null };
           if (job.partial) {
             if (job.epoch === c.timeline_epoch) {
@@ -247,8 +296,9 @@ export class Scheduler {
           const recognized_text = main_text; main_text = stripInvented(main_text);
           const raw_text = main_text;
           if (c.partial && c.partial.timeline_epoch === job.epoch && c.partial.start_ms <= job.start_ms) c.partial = null;
+          let stored = null;
           if (raw_text && !(Number.isFinite(c.resume_floor_ms) && Number.isFinite(c.video_offset_ms) && job.end_ms + c.video_offset_ms <= c.resume_floor_ms)) {
-            this.store.segment({ stream_id: c.stream_id, session_id: c.session_id,
+            stored = this.store.segment({ stream_id: c.stream_id, session_id: c.session_id,
               timeline_epoch: job.epoch, start_ms: job.start_ms, end_ms: job.end_ms, raw_text,
               video_offset_ms: c.video_offset_ms ?? null, video_id: c.video_id ?? null,
               ...(main_text !== recognized_text ? { recognized_text } : {}),
@@ -257,11 +307,12 @@ export class Scheduler {
               latency_ms: Date.now() - job.received_ms + job.unique_s * 1000, ...evidence });
             if (job.epoch === c.timeline_epoch) c.last_speech_segment_end = job.end_ms;
           }
+          if (deferred) diarization.then(result => this.lateSpeakers(c, job, stored, result));
           const sample = { stream_id: c.stream_id, session_id: c.session_id, epoch: job.epoch,
             start_ms: job.start_ms, end_ms: job.end_ms, unique_s: job.unique_s, silent,
             queue_ms: started - job.enqueued_ms, inference_ms: result.inference_ms,
             diarization_wall_ms: diarizationElapsed, recognition_wait_ms: job.recognition_wait_ms ?? 0,
-            pipeline_ms: Date.now() - started,
+            pipeline_ms: Date.now() - started, speaker_deferred: deferred,
             diarization_ms: speakers?.diarization_ms ?? 0, speaker_state: speakers?.speaker_state ?? 'disabled',
             ready_ms: Date.now(), readiness_ms: Date.now() - job.received_ms + job.unique_s * 1000 };
           this.samples.push(sample); if (this.samples.length > 20_000) this.samples.shift();
@@ -269,12 +320,12 @@ export class Scheduler {
           c.last_processed_ms = Date.now(); c.last_processing_result = raw_text ? 'speech' : silent ? 'silent' : 'unknown';
           c.error = null;
           this.save(c);
-          this.recovery.complete(job);
+          this.recovery.complete(job); this.settleDiarization(job);
         } catch (error) {
           if (job.partial) { c.partial = null; this.save(c); return; }
           if (this.retry(c, job, error)) return;
           this.metrics.errors++; c.error = error.message; this.gap(c, job, 'inference_failed');
-          this.recovery.complete(job);
+          this.recovery.complete(job); this.settleDiarization(job);
           this.store.event('status', { ...this.public(c), state: 'degraded' });
         }
   }
@@ -282,7 +333,8 @@ export class Scheduler {
     this.accepting = false;
     for (const id of this.channels.keys()) this.stop(id);
     const deadline = Date.now() + 95_000;
-    while ((this.busy || this.finishes.size) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+    while ((this.busy || this.finishes.size || [...this.channels.values()].some(c => (c.diarization_backlog ?? 0) > 0))
+      && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
     this.closed = true; clearTimeout(this.wakeTimer);
     await this.diarizer?.close(); await this.vad?.stop(); await this.engine.stop();
   }

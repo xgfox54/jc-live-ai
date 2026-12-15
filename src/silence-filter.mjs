@@ -82,4 +82,6 @@ export const publicText = text => stripInvented(text).replace(FOUR_THREE, '4.3')
 export const collapseRepeats = text => String(text ?? '').replace(REPEATED_RUN, '$1').trim();
 // Public filter for stored rows: hides silence hallucinations that were recorded before this filter existed. The recognized
 // text is checked too, so a correction written from invented phrases ("아멘 아멘" corrected to "(애국가 제창)") stays hidden.
-export const publicSpeech = row => !nonSpeech(row.corrected_text ?? row.raw_text, row) && !inventedOnly(row.raw_text);
+// A phrase Whisper also produces over silence waits for the speaker check, corrected or not (live captions do the same).
+export const publicSpeech = row => !nonSpeech(row.corrected_text ?? row.raw_text, row) && !inventedOnly(row.raw_text)
+  && !(row.speaker_state === 'pending' && suspectText(row.raw_text));

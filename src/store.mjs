@@ -115,7 +115,9 @@ export class Store extends EventEmitter {
     const row = this.db.prepare('SELECT document FROM segments WHERE id=?').get(id);
     if (!row) return;
     const current = JSON.parse(row.document);
-    if (current.speaker_method === 'manual' || current.speaker_scope !== annotation.speaker_scope) return;
+    // A sentence stored before its speaker result (speaker_deferred, no scope yet) takes the scope of that first late result.
+    const firstLate = current.speaker_deferred === true && current.speaker_scope == null && current.speaker_state === 'pending';
+    if (current.speaker_method === 'manual' || (current.speaker_scope !== annotation.speaker_scope && !firstLate)) return;
     if (!['pending', 'assigned', 'multiple', 'unknown', 'unavailable'].includes(annotation.speaker_state)
       || (annotation.speaker_id !== null && (!Number.isInteger(annotation.speaker_id) || annotation.speaker_id < 1 || annotation.speaker_id > 8)))
       throw new HttpError(400, 'Invalid speaker annotation');
