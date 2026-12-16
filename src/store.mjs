@@ -132,6 +132,20 @@ export class Store extends EventEmitter {
     });
     this.emit('event', event); return updated;
   }
+  // The loudest 20 ms frame of a sentence read again from its recording. The text and speaker fields stay; the public filter
+  // (src/silence-filter.mjs) hides a sentence without speech evidence that stayed below -45 dBFS.
+  annotateSoundLevel(id, level) {
+    if (!Number.isFinite(level?.loudest_dbfs)) throw new HttpError(400, 'Invalid sound level');
+    const event = this.transaction(() => {
+      const row = this.db.prepare('SELECT document FROM segments WHERE id=?').get(id); if (!row) return null;
+      const current = JSON.parse(row.document);
+      const updated = { ...current, sound_level: { loudest_dbfs: level.loudest_dbfs, sound_share: level.sound_share ?? null, method: level.method ?? 'recording-recheck', checked_ms: Date.now() },
+        version: current.version + 1 };
+      this.db.prepare('UPDATE segments SET version=?,document=? WHERE id=?').run(updated.version, JSON.stringify(updated), id);
+      return this.writeEvent('segment', updated);
+    });
+    if (event) this.emit('event', event); return event;
+  }
   speaker(id, version, speaker, method = 'manual') {
     if (speaker !== null && (!Number.isInteger(speaker) || speaker < 1 || speaker > 8)) throw new HttpError(400, '참여자 번호는 1~8입니다.');
     const event = this.transaction(() => {

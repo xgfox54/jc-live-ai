@@ -4,7 +4,7 @@ import { RecoveryQueue } from './recovery-queue.mjs';
 import { Segmenter } from './segmenter.mjs';
 import { nonSpeech, stripInvented, suspectText, promptEcho } from './silence-filter.mjs';
 import { speechActivity } from './speech-activity.mjs';
-import { soundLevel } from './recess-watch.mjs';
+import { soundLevel, SOUND_DBFS } from './recess-watch.mjs';
 
 export class Scheduler {
   constructor(store, engine, config) {
@@ -264,6 +264,15 @@ export class Scheduler {
           // A replay recovery session (replay-recovery.mjs) holds the recesses of a whole meeting and sets sound_gate for the same rule.
           const recess = this.inRecess?.(c.stream_id) === true || c.sound_gate === true;
           if (recess && activity.state !== 'silence' && !soundLevel(job.pcm).sound) activity = { state: 'silence', method: 'recess-quiet' };
+          // Before a meeting opens the council streams carry the waiting screen's room noise, and Whisper writes sentences over it
+          // ('정답은?', '이 시각 세계였습니다.', '하나님의 말씀입니다.'; 2026-12-16 budget committee, 09:24 to 09:59). Those chunks peaked at
+          // -46 to -52 dBFS. Since speaker results arrive late (2026-12-15) they carry no speech evidence when recognized. A chunk
+          // whose loudest 20 ms frame stays below SOUND_DBFS is not recognized unless the speaker check already found speech: in the
+          // recordings kept on 2026-12-16, 7 of 16,876 sentences with found speech were that quiet, all of them one or two words.
+          if (gate && activity.state !== 'speech' && activity.state !== 'silence') {
+            const level = soundLevel(job.pcm);
+            if (level.frames && level.loudest_dbfs < SOUND_DBFS) activity = { state: 'silence', method: 'quiet-chunk', loudest_dbfs: level.loudest_dbfs };
+          }
           const silent = activity.state === 'silence';
           const result = silent ? { spans: [], inference_ms: 0 } : await this.recognize(job);
           const evidence = { ...(speakers ?? {}), speech_activity: activity };
@@ -282,6 +291,7 @@ export class Scheduler {
           if (silent) this.metrics.silence++;
           if (activity.method === 'near-silence') this.metrics.near_silence++;
           if (activity.method === 'recess-quiet') this.metrics.recess_quiet = (this.metrics.recess_quiet ?? 0) + 1;
+          if (activity.method === 'quiet-chunk') this.metrics.quiet_chunks = (this.metrics.quiet_chunks ?? 0) + 1;
           c.total_processed_s += job.unique_s;
           if (job.epoch === c.timeline_epoch) c.audio_processed_until = job.end_ms;
           let main_text = result.spans.map(s => s.text).join('').trim();

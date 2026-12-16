@@ -65,6 +65,8 @@ export function suspectText(text) {
   return Boolean(value) && (fillerOnly(value) || HESITATION_ONLY.test(value) || OUTROS.some(pattern => pattern.test(value))
     || COURTESY_LOOP.test(value) || inventedOnly(value));
 }
+// Same value as SOUND_DBFS in src/recess-watch.mjs (that module starts processes and is not imported here).
+export const QUIET_DBFS = -45;
 // Missing or failed diarization is unknown. Positive speech evidence takes precedence over everything but a courtesy
 // loop and invented phrases.
 export function nonSpeech(text, speakers) {
@@ -72,6 +74,9 @@ export function nonSpeech(text, speakers) {
   if (COURTESY_LOOP.test(trimmed) || inventedOnly(trimmed)) return true;
   if (voicedMs(speakers) > 0 || speakers?.speech_activity?.state === 'speech') return false;
   if (speakers?.speech_activity?.state === 'silence') return true;
+  // Rows recognized before the quiet-chunk rule (src/scheduler.mjs) carry the level read again from the recording
+  // (scripts/recheck-quiet-segments.mjs).
+  if (Number.isFinite(speakers?.sound_level?.loudest_dbfs) && speakers.sound_level.loudest_dbfs < QUIET_DBFS) return true;
   return Boolean(suspectText(trimmed) && speakers?.speaker_state === 'unknown' && Array.isArray(speakers.speaker_turns) && speakers.speaker_turns.length === 0);
 }
 // 제주 4.3 is read "사삼" and written 4.3 (2026-11-11 request). Recognized "사삼" and the "4·3" spelling are shown as 4.3;
