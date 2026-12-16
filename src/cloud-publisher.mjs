@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { viewerSnapshot, viewerSegment } from './viewer.mjs';
 import { budgetYears } from './budget-year.mjs';
-// Version of the public archive text. 4 (2026-12-16) writes 민선 9기 (src/heard-terms.mjs); an archive published under an
-// earlier version is built again once and sent only where its text changed.
-const SEGMENT_SCHEMA = 4;
+// Version of the public archive text. 4 (2026-12-16) writes 민선 9기 (src/heard-terms.mjs); 5 (2026-12-16) drops the invented
+// '이 시각 세계였습니다' (src/silence-filter.mjs). An archive published under an earlier version is built again once and sent
+// only where its text changed.
+const SEGMENT_SCHEMA = 5;
 import { viewerMinuteList, viewerMinutes } from './viewer-minutes.mjs';
 import { publicationContentHash } from '../web/lib/publication-protocol.mjs';
 import { PublicationControl, validatePublicationSettings } from './publication-control.mjs';

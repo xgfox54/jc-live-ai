@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nonSpeech } from '../src/silence-filter.mjs';
+import { nonSpeech, publicSpeech, stripInvented } from '../src/silence-filter.mjs';
 import { digitalSilence, nearSilence, speechActivity } from '../src/speech-activity.mjs';
 import { Store } from '../src/store.mjs';
 import { Scheduler } from '../src/scheduler.mjs';
@@ -103,13 +103,21 @@ test('a stored sentence without speech evidence whose recording stayed below -45
   try {
     store.saveSession({ session_id: 's1', stream_id: 'ch9', state: 'stopped' });
     const unknown = { speaker_state: 'unknown', speaker_turns: [], speech_activity: { state: 'unknown', method: 'unavailable-or-pending' } };
-    const row = store.segment({ session_id: 's1', stream_id: 'ch9', start_ms: 0, end_ms: 9840, raw_text: '이 시각 세계였습니다.', ...unknown });
+    const row = store.segment({ session_id: 's1', stream_id: 'ch9', start_ms: 0, end_ms: 9840, raw_text: '정답은?', ...unknown });
     assert.equal(nonSpeech(row.raw_text, row), false);
     store.annotateSoundLevel(row.segment_id, { loudest_dbfs: -47.1, sound_share: 0 });
     const marked = store.segments({ stream: 'ch9' }).items[0];
-    assert.equal(marked.raw_text, '이 시각 세계였습니다.'); assert.equal(marked.version, row.version + 1); assert.equal(marked.sound_level.loudest_dbfs, -47.1);
+    assert.equal(marked.raw_text, '정답은?'); assert.equal(marked.version, row.version + 1); assert.equal(marked.sound_level.loudest_dbfs, -47.1);
     assert.equal(nonSpeech(marked.raw_text, marked), true);
     // Speech found by the speaker check wins over a quiet level
     assert.equal(nonSpeech('예산안', { ...marked, speech_activity: { state: 'speech', method: 'nemotron' } }), false);
   } finally { store.close(); }
+});
+
+test('the news closing line 이 시각 세계였습니다 is invented and leaves a sentence; alone it is not public speech', () => {
+  assert.equal(stripInvented('추가 지리하실 의원님. 이 시각 세계였습니다.'), '추가 지리하실 의원님.');
+  const row = { raw_text: '이 시각 세계였습니다.', corrected_text: '이 시각 세계였습니다.', ai_corrected: true,
+    speaker_state: 'assigned', speaker_turns: [{ start_ms: 0, end_ms: 4000 }], speech_activity: { state: 'speech', method: 'nemotron' } };
+  assert.equal(publicSpeech(row), false);
+  assert.equal(stripInvented('이 시각 현재 세계 경제는'), '이 시각 현재 세계 경제는');
 });

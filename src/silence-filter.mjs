@@ -17,10 +17,13 @@ const COURTESY_LOOP = /^\s*(?:(?:감사합니다|고맙습니다|수고하셨습
 // also followed real sentences ("…상정합니다. MBC 뉴스 김성현입니다."). They are cut out of any segment, and a segment
 // left with nothing else is not speech. '찬송가' alone stays in sentences ("찬송가 소음 민원") and only a hymn number or
 // a bare segment counts. The sign-off needs a broadcaster and a three-syllable name, so "연합뉴스 변지철 기자입니다" stays.
-// A YouTube sponsorship notice and a sign-off were invented over the 2026-11-26 recess noise as well.
+// A YouTube sponsorship notice and a sign-off were invented over the 2026-11-26 recess noise as well. A news programme's
+// closing line '이 시각 세계였습니다' was invented over the waiting screen and in pauses (19 sentences by 2026-12-16, on 6 public
+// pages whose recordings were no longer kept); no council speaker says it.
 const INVENTED_PHRASE = '(?:아멘|찬송가\\s*\\d+\\s*장|(?:한글\\s*)?자막\\s*by\\s*[^\\s.,!?…~]+|다음\\s*(?:영상|시간)에서?\\s*만나요'
   + '|(?:자막\\s*제공\\s*및\\s*)+광고를\\s*포함하고\\s*있습니다'
-  + '|구독과\\s*좋아요(?:\\s*부탁\\s*(?:드립니다|드려요|해요))?|(?:MBC|KBS|SBS)\\s*뉴스\\s*[가-힣]{3}입니다)';
+  + '|구독과\\s*좋아요(?:\\s*부탁\\s*(?:드립니다|드려요|해요))?|(?:MBC|KBS|SBS)\\s*뉴스\\s*[가-힣]{3}입니다'
+  + '|(?:지금까지\\s*)?이\\s*시각\\s*세계였습니다)';
 const EDGE_BEFORE = '(?<=^|[\\s.,!?…~])'; const EDGE_AFTER = '(?=$|[\\s.,!?…~])';
 const INVENTED = new RegExp(EDGE_BEFORE + INVENTED_PHRASE + EDGE_AFTER + '[.,!?…~]*', 'giu');
 const HAS_INVENTED = new RegExp(EDGE_BEFORE + INVENTED_PHRASE + EDGE_AFTER, 'iu');
