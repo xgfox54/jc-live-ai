@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { viewerSnapshot, viewerSegment } from './viewer.mjs';
 import { budgetYears } from './budget-year.mjs';
+// Version of the public archive text. 4 (2026-12-16) writes 민선 9기 (src/heard-terms.mjs); an archive published under an
+// earlier version is built again once and sent only where its text changed.
+const SEGMENT_SCHEMA = 4;
 import { viewerMinuteList, viewerMinutes } from './viewer-minutes.mjs';
 import { publicationContentHash } from '../web/lib/publication-protocol.mjs';
 import { PublicationControl, validatePublicationSettings } from './publication-control.mjs';
@@ -182,7 +185,7 @@ export class CloudPublisher {
         }
         const previous = this.known.get(summary.id);
         // An archive identical to the published one is skipped before the readiness check (about 12 ms per meeting).
-        if (previous?.segment_schema === 3 && previous.summary.publication_policy === 'ai-corrected-v1' && previous.summary.updated_ms === summary.updated_ms
+        if (previous?.segment_schema === SEGMENT_SCHEMA && previous.summary.publication_policy === 'ai-corrected-v1' && previous.summary.updated_ms === summary.updated_ms
           && !this.control.outbox(summary.id)) {
           // The index lists the summary kept with each published archive. A meeting length added or changed since then is taken
           // into that summary; the archive itself is unchanged and is not sent again.
@@ -194,7 +197,7 @@ export class CloudPublisher {
           this.archiveDirty.delete(summary.id); continue;
         }
         if (this.archiveOnly && finalReadiness(this.registry, summary.id, this.getCorrectionAI?.() ?? {}, this.now()) !== 'ready') continue;
-        if (previous?.segment_schema === 3 && previous.summary.publication_policy === 'ai-corrected-v1' && previous.summary.status === summary.status && summary.segment_count - previous.summary.segment_count <= 100
+        if (previous?.segment_schema === SEGMENT_SCHEMA && previous.summary.publication_policy === 'ai-corrected-v1' && previous.summary.status === summary.status && summary.segment_count - previous.summary.segment_count <= 100
           && this.now() - previous.sent_ms < this.settings.minutes_interval_ms && !this.control.outbox(summary.id)) continue;
         let outcome;
         // A meeting whose archive cannot be built or fails the public data check waits for the next pass without holding
@@ -207,7 +210,10 @@ export class CloudPublisher {
           // the document is rebuilt now, so the index entry takes its status from the document (2026-11-13).
           const sent = { ...summary, status: document.status, updated_ms: document.updated_ms, segment_count: document.segment_count };
           outcome = await this.deliver(summary.id, { kind: 'minutes', document, segments }, signal,
-            { summary: sent, sent_ms: this.now(), segment_schema: 3 }, sent.status !== 'in_progress');
+            { summary: sent, sent_ms: this.now(), segment_schema: SEGMENT_SCHEMA }, sent.status !== 'in_progress');
+          // An archive built under the new rules that came out the same as the published one is not sent; its record takes the
+          // new version so the next pass does not build it again.
+          if (outcome === 'unchanged' && previous && previous.segment_schema !== SEGMENT_SCHEMA) this.remember(summary.id, { ...previous, segment_schema: SEGMENT_SCHEMA });
         } catch { pendingPhase = 'retry'; continue; }
         if (outcome === 'sent' || outcome === 'unchanged') { this.archiveDirty.delete(summary.id); changed ||= outcome === 'sent'; }
         else { pendingPhase = outcome === 'retry' ? 'retry' : 'waiting'; break; }

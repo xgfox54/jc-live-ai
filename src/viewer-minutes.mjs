@@ -1,5 +1,9 @@
 import { buildMinutes } from './minutes.mjs';
 import { publicSpeech } from './silence-filter.mjs';
+import { heardTerms } from './heard-terms.mjs';
+// Every text of a public minutes document (summary, topics, markdown) gets the 민선 9기 spelling the sentences have.
+const spelledTerms = value => typeof value === 'string' ? heardTerms(value) : Array.isArray(value) ? value.map(spelledTerms)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, spelledTerms(item)])) : value;
 
 const cache = new WeakMap();
 const listCache = new WeakMap();
@@ -82,5 +86,5 @@ export function viewerMinutes(registry, id) {
     value.structured = stored.structured; value.method = 'grounded_ai';
   }
   if (!entries.has(id) && entries.size >= 8) entries.delete(entries.keys().next().value);
-  entries.set(id, { key, value }); return value;
+  const spelled = spelledTerms(value); entries.set(id, { key, value: spelled }); return spelled;
 }

@@ -1,3 +1,4 @@
+import { heardTerms } from './heard-terms.mjs';
 // Candidate phrases alone never establish silence; retain short utterances and uncertain diarization.
 const FILLER = '(?:감사합니다|고맙습니다|수고하셨습니다|네|예|아|어|음)';
 const FILLER_ONLY = new RegExp('^(?:\\s*' + FILLER + '[.,!?…~\\s]*)+$');
@@ -76,8 +77,8 @@ export function nonSpeech(text, speakers) {
 // 제주 4.3 is read "사삼" and written 4.3 (2026-11-11 request). Recognized "사삼" and the "4·3" spelling are shown as 4.3;
 // "사삼" inside a word ("검사삼") and digits around the dot ("14·3", "4·30") stay.
 const FOUR_THREE = /(?:(?<![가-힣])|(?<=제주\s*))사삼|(?<!\d)4\s*[·ㆍ・∙]\s*3(?!\d)/g;
-// Public sentences lose invented phrases and write 제주 4.3 the same way everywhere.
-export const publicText = text => stripInvented(text).replace(FOUR_THREE, '4.3');
+// Public sentences lose invented phrases and write 제주 4.3 and 민선 9기 (src/heard-terms.mjs) the same way everywhere.
+export const publicText = text => heardTerms(stripInvented(text).replace(FOUR_THREE, '4.3'));
 // "...입니다. 감사합니다. 감사합니다. 감사합니다." keeps one closing courtesy phrase.
 export const collapseRepeats = text => String(text ?? '').replace(REPEATED_RUN, '$1').trim();
 // Public filter for stored rows: hides silence hallucinations that were recorded before this filter existed. The recognized

@@ -1,6 +1,7 @@
 import { peopleGlossary } from './people-reference.mjs';
 import { meaningIssue, preservation } from './correction-meaning.mjs';
 import { nonSpeech } from './silence-filter.mjs';
+import { heardTerms } from './heard-terms.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpError } from './validate.mjs';
 import { glossaryCatalog, glossaryText, chooseGlossary } from './glossary.mjs';
@@ -41,6 +42,9 @@ function numbersChanged(source, candidate) {
   return left.length > 0 && !HANGUL_NUMBER.test(source);
 }
 export function correctionIssue(source, candidate) {
+  // The model reads 민선 9기 already spelled (src/correction-prompt.mjs); both sides are compared in that spelling, so a candidate
+  // that keeps "민선국이" or writes "민선 9기" passes and one that writes "민선 8기" for it differs in its numbers.
+  source = heardTerms(source); candidate = heardTerms(candidate);
   if (numbersChanged(source, candidate) && numbersChanged(spelled(source), spelled(candidate))
     && numbersChanged(spelled(heard(source, candidate)), spelled(candidate))) return 'numbers';
   const meaning = meaningIssue(source, candidate, amounts);
