@@ -25,9 +25,9 @@
 
 회의록 주소: http://127.0.0.1:4320/minutes
 
-공개 웹사이트: https://jc-live.xgfox54.workers.dev/ , 공개 회의록: https://jc-live.xgfox54.workers.dev/minutes (Cloudflare). Vercel 주소 https://jc-live-ykh1.vercel.app/ 는 2026-11-13 확인 기준 사용 중지 상태(HTTP 402).
+공개 웹사이트: https://jc-live.xgfox54.workers.dev/ , 공개 회의록: https://jc-live.xgfox54.workers.dev/minutes (Cloudflare). 이전 Vercel 사이트는 2026-12-17 삭제함.
 
-Vercel 공개 화면과 PC의 수집·전사 서버 연결 방법은 [Vercel 운영 안내](docs/VERCEL.md) 참조. 게시·조회 사용량과 무료 한도 판정은 [사용량 제어 구조](docs/ARCHITECTURE-COST-CONTROL.md), 검증·적용·복구 명령은 [배포 운영 절차](docs/DEPLOYMENT-RUNBOOK.md) 참조. 현재 운영은 [Cloudflare 운영 문서](docs/CLOUDFLARE.md), 데스크탑 장애 때 랩탑이 대신 전사하는 구조는 [데스크탑 우선·랩탑 대기 운영](docs/LAPTOP-STANDBY.md) 참조.
+삭제한 Vercel 사이트의 과거 운영 기록은 [Vercel 운영 안내](docs/VERCEL.md) 참조. 게시·조회 사용량과 무료 한도 판정은 [사용량 제어 구조](docs/ARCHITECTURE-COST-CONTROL.md), 검증·적용·복구 명령은 [배포 운영 절차](docs/DEPLOYMENT-RUNBOOK.md) 참조. 현재 운영은 [Cloudflare 운영 문서](docs/CLOUDFLARE.md), 데스크탑 장애 때 랩탑이 대신 전사하는 구조는 [데스크탑 우선·랩탑 대기 운영](docs/LAPTOP-STANDBY.md) 참조.
 
 위원회별 채널 배정과 명단 갱신 방법은 [위원회 채널 안내](docs/COMMITTEES.md) 참조. 위원회 12개와 일반 방송용 채널0번을 합쳐 13개이며 동시 전사 입력은 최대 8개.
 

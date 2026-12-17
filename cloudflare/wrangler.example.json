@@ -15,7 +15,7 @@
     "migrations_dir": "migrations"
   }],
   "vars": {
-    "JC_ALLOWED_ORIGINS": "[\"https://jc-live.xgfox54.workers.dev\",\"https://jc-live-ykh1.vercel.app\"]"
+    "JC_ALLOWED_ORIGINS": "[\"https://jc-live.xgfox54.workers.dev\"]"
   },
   "vpc_services": [{ "binding": "DESKTOP_LIVE", "service_id": "<vpc_service_id>" }],
   "assets": {

@@ -5,10 +5,10 @@ import { publicMinutes, minutesPage } from '../web/lib/model.mjs';
 import { Store } from '../src/store.mjs';
 import { BroadcastRegistry } from '../src/broadcast-registry.mjs';
 import { viewerMinutes } from '../src/viewer-minutes.mjs';
-import { CLOUDFLARE_SITE, VERCEL_SITE } from '../src/sites.mjs';
+import { CLOUDFLARE_SITE } from '../src/sites.mjs';
 import { CHANNEL_IDS } from '../public/committees.mjs';
 
-const origin = CLOUDFLARE_SITE, vercel = VERCEL_SITE;
+const origin = CLOUDFLARE_SITE;
 const report = { checked_at: new Date().toISOString(), origin, checks: [], archives: [], sse: [] };
 function check(name, passed, detail = {}) { report.checks.push({ name, passed, ...detail }); if (!passed) process.exitCode = 1; }
 const get = (path, options) => fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(20000), ...options });
@@ -62,18 +62,18 @@ try {
     check('blocked route ' + path, (await get(path)).status === 404);
   check('unauthorized publication', (await get('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status === 401);
   check('foreign origin', (await get('/api/viewer/snapshot', { headers: { Origin: 'https://foreign.test' } })).status === 403);
-  const snapshotResponse = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: vercel } });
+  const snapshotResponse = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: origin } });
   const snapshot = await snapshotResponse.json(); const etag = snapshotResponse.headers.get('etag');
   // Every committee channel (14 since the plenary channel, 2026-12-10), taken from the list the viewer itself uses.
   const channels = snapshot.streams.map(stream => stream.stream_id);
-  check('desktop snapshot across Vercel origin', snapshotResponse.status === 200 && channels.length === CHANNEL_IDS.length
-    && CHANNEL_IDS.every(id => channels.includes(id)) && snapshotResponse.headers.get('access-control-allow-origin') === vercel, { channels: channels.length });
-  const cached = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: vercel, 'If-None-Match': etag } });
+  check('desktop snapshot', snapshotResponse.status === 200 && channels.length === CHANNEL_IDS.length
+    && CHANNEL_IDS.every(id => channels.includes(id)) && snapshotResponse.headers.get('access-control-allow-origin') === origin, { channels: channels.length });
+  const cached = await get('/api/viewer/snapshot?text_streams=', { headers: { Origin: origin, 'If-None-Match': etag } });
   check('conditional snapshot', cached.status === 304);
-  const preflight = await get('/api/viewer/snapshot', { method: 'OPTIONS', headers: { Origin: vercel,
+  const preflight = await get('/api/viewer/snapshot', { method: 'OPTIONS', headers: { Origin: origin,
     'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'If-None-Match' } });
   check('conditional CORS preflight', preflight.status === 204);
-  for (const from of [origin, vercel]) {
+  for (const from of [origin]) {
     const controller = new AbortController(); const started = performance.now(); const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await get('/api/viewer/events?after=' + snapshot.event_id + '&streams=ch0', { headers: { Origin: from }, signal: controller.signal });

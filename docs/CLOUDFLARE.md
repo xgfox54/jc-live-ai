@@ -699,6 +699,18 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 배포 후 확인: `verify-cloudflare.mjs` 87개 항목 통과. 운영 주소 `/`·`/minutes`의 메타 태그, 이미지 응답(200, `image/png`, SHA-256 앞 8자리 `eaa9ce68`, `Cross-Origin-Resource-Policy: cross-origin`) 확인.
 - Vercel: 12월 15일 화면 변경도 반영되지 않은 이전 판이었음. 사용자 지시로 같은 날 Vercel 프로젝트 `ykh1/jc-live` 삭제([VERCEL.md](VERCEL.md) 참조). 카카오톡에 이미 공유된 주소는 카카오 캐시 초기화 전까지 이전 미리보기가 표시될 수 있음.
 
+## 2026-12-17 Vercel 주소 정리
+
+- Vercel: Blob 저장소 `jc-live-publication`(파일 9개, 1.17MB) 삭제. Vercel 팀 `ykh1`에 남은 JC-LIVE 자원 없음.
+- 코드: `src/sites.mjs`의 `VERCEL_SITE` 삭제. `scripts/verify-cloudflare.mjs`의 Vercel 접속 확인 삭제(사이트 주소로 CORS·조건부 요청·SSE 확인). `scripts/prepare-cloudflare.mjs`의 허용 주소에서 Vercel 제외. Vercel 전용 `scripts/verify-deployed-web.mjs`·`scripts/configure-cloud.mjs` 삭제. `README.md` 주소 안내 수정.
+- 유지: 시험용 가짜 주소(`fixture.vercel.app`), 기존 Vercel 게시 형식을 처리하는 공용 코드, Cloudflare 빌드가 보안 헤더 원본으로 읽는 `web/vercel.json`.
+- 설정: `cloudflare/wrangler.example.json`·`cloudflare/wrangler.local.json`의 `JC_ALLOWED_ORIGINS`에서 Vercel 주소 제외. 데스크톱 `config.local.json`에서 `cloudSyncFile`(Vercel 게시 대상) 삭제, `desktopLive.allowedOrigins`에서 Vercel 주소 제외. 변경 전 설정 백업 `data/backups/config.local-20261217-before-vercel-removal.json`. Vercel 전송키 `data/cloud-sync.secret`은 연결 도구 휴지통으로 이동(14일 보관). DB의 Vercel 게시 기록(`cloud_publications` 9행, `cloud_outbox` 48행, `cloud_control` 1행)은 이력으로 보존.
+- 랩탑: 대기 엔진 복사본의 같은 파일 수정, Vercel 전용 스크립트 2개 삭제. 랩탑 설정에는 Vercel 항목 없음.
+- 시험: 자동 시험 469개 중 468개 통과, 1개 건너뜀, 실패 0개.
+- 적용: 17:08 수집 세션 0개 확인(다음 방송 2026-12-18 14:00) 뒤 `stop-live.mjs`로 엔진 정지, 설정 수정, `start-cloudflare.ps1 -Mode Engine`으로 재시작. 17:09 Worker 판 `c34b4c34-bcde-4590-b907-260278c235b3` 배포(직전 판 `807a29b0-91cb-49a2-a564-0813f1a7fd9e`). 화면 파일 변경 없음(운영본과 72개 일치).
+- 확인: `verify-cloudflare.mjs` 86개 항목 통과(Vercel 접속 확인 1개 삭제). 이전 Vercel 주소를 Origin으로 보낸 요청은 403, 사이트 주소는 200.
+- 롤백: 커밋 revert, 설정 백업 복원, 휴지통에서 전송키 복원 후 엔진 재시작과 Worker 재배포. 삭제한 Vercel 프로젝트와 Blob 저장소는 복구 불가.
+
 ## 중지·복구·롤백
 
 - 조회 서버·터널만 중지: `./scripts/stop-cloudflare.ps1`. 기록·회의록·공급자 데이터 삭제 없음. 기록된 PID와 명령줄이 JC-LIVE용 프로세스인지 확인 후 종료.

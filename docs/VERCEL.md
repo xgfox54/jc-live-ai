@@ -2,7 +2,7 @@
 
 공식 명칭: JC-LIVE. 공개 주소: https://jc-live-ykh1.vercel.app/ . Vercel 프로젝트: `ykh1/jc-live`.
 
-2026-12-17 Vercel 프로젝트 `ykh1/jc-live`와 배포 전체 삭제. 공개 주소는 404 반환. 운영 주소는 Cloudflare(https://jc-live.xgfox54.workers.dev/)만 사용. 이 문서의 아래 내용은 과거 운영 기록으로 보존. Blob 저장소 `jc-live-publication`(파일 9개, 1.17MB, 연결 프로젝트 없음)은 삭제하지 않음. 데스크톱 설정의 Vercel 게시 대상(`cloudSyncFile`)은 2026-11-04부터 게시 차단(suspended) 상태라 요청을 보내지 않으며, 설정에서 제거하지 않음.
+2026-12-17 Vercel 프로젝트 `ykh1/jc-live`와 배포 전체 삭제. 공개 주소는 404 반환. 운영 주소는 Cloudflare(https://jc-live.xgfox54.workers.dev/)만 사용. 이 문서의 아래 내용은 과거 운영 기록으로 보존. 같은 날 Blob 저장소 `jc-live-publication` 삭제, 코드·설정의 Vercel 주소와 데스크톱 설정의 Vercel 게시 대상(`cloudSyncFile`) 삭제, Vercel 전용 스크립트 `scripts/verify-deployed-web.mjs`·`scripts/configure-cloud.mjs` 삭제([Cloudflare 운영 문서](CLOUDFLARE.md) 참조).
 
 현재 상태(2026-11-14): 2026-11-04 게시 시도부터 Vercel이 요청을 거부(suspended)해 게시 중지. 게시 차단을 해제하면 Vercel이 거부한 대기 요청(11-04 회의록·목록)은 삭제되고 다음 게시 때 현재 자료로 다시 만들어 전송([게시 차단 점검·재개](DEPLOYMENT-RUNBOOK.md)). 재개 전 Vercel 사용량 확인 필요.
 
