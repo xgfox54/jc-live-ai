@@ -100,6 +100,13 @@ test('Cloudflare build excludes admin/local data and retains HTTPS CSP', async t
   assert.match(headers, /frame-ancestors 'none'/); assert.match(headers, /connect-src 'self' https:\/\/vod\.council\.jeju\.kr https:\/\/live\.unit\.test;/);
   assert.match(headers, /media-src 'self' blob: https:\/\/vod\.council\.jeju\.kr;/);
   assert.doesNotMatch(headers, /unsafe-inline|unsafe-eval/);
+  assert.match(headers, /\n\/og-image\.png\n(?:  .*\n)*?  Cross-Origin-Resource-Policy: cross-origin\n/);
+  assert.equal(headers.match(/Cross-Origin-Resource-Policy: cross-origin/g).length, 1);
+  for (const page of ['index.html', 'minutes.html']) {
+    const html = readFileSync(join(directory, page), 'utf8');
+    assert.match(html, /<meta property="og:image" content="https:\/\/jc-live\.xgfox54\.workers\.dev\/og-image\.png\?v=[0-9a-f]{8}">/);
+    assert.match(html, /<meta property="og:title" content="JC-LIVE · [^"]+">/);
+  }
   assert.equal(readFileSync(join(directory, 'minutes.html'), 'utf8').includes('minutes'), true);
   await buildCloudflare({ directory, desktopOrigin: origin });
 });

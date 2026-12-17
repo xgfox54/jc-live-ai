@@ -690,6 +690,15 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 반영: GitHub main. 랩탑 대기 엔진에 파일 11개 반영(SHA-256 일치, 기존 파일은 `engine-src-before-20261216.zip`로 보관), 랩탑 관련 시험 80개 통과.
 - 롤백: 코드 revert 후 엔진 재시작. 표시를 되돌리려면 `sound_level.method`가 `recording-recheck`인 문장의 `sound_level`을 지움(`audit`의 `segments.quiet-recheck` 기록 참조).
 
+## 2026-12-17 링크 미리보기 이미지 배포
+
+- 현상: 카카오톡 등에 주소를 공유하면 `og:image`가 없어 상단 로고를 임의로 잘라 표시하고, 설명은 ‘여기를 눌러 링크를 확인하세요.’로 표시됨.
+- 변경: `public/og-image.png` 추가. `public/index.html`·`public/minutes.html`에 Open Graph와 트위터 카드 메타 태그 추가(`minutes.html`은 `description`도 추가). `scripts/build-web.mjs`·`web/deployment/public-assets.json`·`web/vercel.json` 공개 자산 목록에 추가. `cloudflare/build.mjs`가 `_headers`에서 이 파일에만 `Cross-Origin-Resource-Policy: cross-origin` 지정. `test/cloudflare.test.mjs`에 헤더와 메타 태그 검사 추가. 이미지 원본 `docs/assets/og-image.html`.
+- 배포 전 확인: 자동 시험 469개 중 468개 통과, 1개 건너뜀, 실패 0개. 빌드 결과 중 69개 파일이 운영본과 SHA-256 일치. 달라진 파일은 `index.html`·`minutes.html`·`og-image.png` 3개. 워커 코드 변경 없음.
+- 배포: 2026-12-17 16:26(한국시간) 판 `807a29b0-91cb-49a2-a564-0813f1a7fd9e`. 직전 판 `f4e224e0-6954-4353-b1f5-07fbdab29b85`(2026-12-15 19:43). 직전 판으로 롤백하면 미리보기 태그와 이미지만 빠짐.
+- 배포 후 확인: `verify-cloudflare.mjs` 87개 항목 통과. 운영 주소 `/`·`/minutes`의 메타 태그, 이미지 응답(200, `image/png`, SHA-256 앞 8자리 `eaa9ce68`, `Cross-Origin-Resource-Policy: cross-origin`) 확인.
+- 미반영: Vercel 주소는 12월 15일 화면 변경도 반영되지 않은 이전 판이며 이번에도 재배포하지 않음. 카카오톡에 이미 공유된 주소는 카카오 캐시 초기화 전까지 이전 미리보기가 표시될 수 있음.
+
 ## 중지·복구·롤백
 
 - 조회 서버·터널만 중지: `./scripts/stop-cloudflare.ps1`. 기록·회의록·공급자 데이터 삭제 없음. 기록된 PID와 명령줄이 JC-LIVE용 프로세스인지 확인 후 종료.

@@ -20,6 +20,8 @@ export async function buildCloudflare({ directory = fileURLToPath(new URL('./pub
   for (const path of ['/', '/minutes', ...assets.map(name => '/' + name)]) {
     const longCache = /\.(?:ttf|woff2|png)$/.test(path);
     rules.push(path, '  ! Cache-Control', '  Cache-Control: ' + (longCache ? 'public, max-age=86400' : 'no-cache, must-revalidate'));
+    // The link preview image is loaded by chat apps and other sites, so it is the one asset allowed cross-origin.
+    if (path === '/og-image.png') rules.push('  ! Cross-Origin-Resource-Policy', '  Cross-Origin-Resource-Policy: cross-origin');
   }
   await writeFile(resolve(directory, '_headers'), rules.join('\n') + '\n');
   await writeFile(resolve(directory, 'live-transport.json'), JSON.stringify({ ...transport, recovery_interval_ms: 120000 }) + '\n');

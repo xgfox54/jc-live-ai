@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- public/og-image.png 원본. 1200×630 화면, 배율 1로 캡처한 뒤 public/og-image.png에 저장하고 HTML의 ?v= 값을 새 SHA-256 앞 8자리로 바꿈 -->
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:"Jeju Gothic";src:url("../../public/JejuGothic-Regular.ttf") format("truetype")}
+@font-face{font-family:"Pretendard";font-weight:600;src:url("../../public/Pretendard-SemiBold.woff2") format("woff2")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1200px;height:630px;overflow:hidden}
+body{font-family:"Pretendard",sans-serif;font-weight:600;color:#151b23;position:relative;
+  background:
+   radial-gradient(520px 380px at 1120px 120px, rgba(1,115,188,.13), transparent 70%),
+   radial-gradient(420px 300px at 980px 640px, rgba(5,176,126,.12), transparent 70%),
+   radial-gradient(380px 260px at 60px 660px, rgba(247,127,0,.08), transparent 70%),
+   #f5f7f9}
+.stripe{position:absolute;left:0;top:0;width:100%;height:10px;display:flex}
+.stripe i{flex:1}
+.stripe i:nth-child(1){background:#0a72d8}.stripe i:nth-child(2){background:#05b07e}.stripe i:nth-child(3){background:#f77f00}
+.left{position:absolute;left:68px;top:54px;width:600px}
+.logo{height:66px;display:block;mix-blend-mode:multiply}
+.eyebrow{margin-top:34px;display:inline-flex;align-items:center;gap:10px;font-size:22px;color:#005f9d;letter-spacing:-.2px}
+.eyebrow::before{content:"";width:10px;height:10px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 5px rgba(229,72,77,.18)}
+h1{font-family:"Jeju Gothic";font-weight:400;font-size:58px;line-height:1.24;letter-spacing:-1.5px;margin-top:14px}
+h1 em{font-style:normal;color:#0a72d8}
+.sub{margin-top:18px;font-size:22px;line-height:1.5;color:#4e5f70;letter-spacing:-.3px;word-break:keep-all}
+.card{position:absolute;left:712px;top:58px;width:430px;height:378px;background:#fff;border-radius:20px;
+  box-shadow:0 22px 50px rgba(21,27,35,.13),0 2px 6px rgba(21,27,35,.06);padding:18px}
+.tiles{display:flex;gap:12px}
+.tile{flex:1}
+.video{position:relative;height:110px;border-radius:12px;overflow:hidden;
+  background:linear-gradient(135deg,#0f2a44 0%,#0a4f86 55%,#0a72d8 100%)}
+.tile:nth-child(2) .video{background:linear-gradient(135deg,#0d3b33 0%,#0b6b55 55%,#05b07e 100%)}
+.video .bars{position:absolute;right:12px;bottom:14px;display:flex;align-items:center;gap:4px;opacity:.55}
+.video .bars b{width:4px;border-radius:2px;background:#fff}
+.play{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(255,255,255,.92)}
+.play::after{content:"";position:absolute;left:16px;top:12px;border-left:13px solid #0a4f86;border-top:8px solid transparent;border-bottom:8px solid transparent}
+.tile:nth-child(2) .play::after{border-left-color:#0b6b55}
+.pill{position:absolute;left:9px;top:9px;display:flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;border-radius:999px;background:#dcf3e9;color:#0b6646;font-size:12.5px}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:#12946a}
+.cap{margin-top:8px;font-size:14px;color:#151b23;letter-spacing:-.3px;white-space:nowrap}
+.panel{margin-top:16px;border-top:1px solid #e1e7eb;padding-top:14px}
+.ph{display:flex;align-items:center;justify-content:space-between}
+.ph strong{font-family:"Jeju Gothic";font-weight:400;font-size:17px}
+.ai{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#006f51;background:#e6f6f0;border-radius:999px;padding:3px 10px}
+.ai::before{content:"";width:7px;height:7px;border-radius:50%;background:#05b07e}
+.line{display:flex;align-items:center;gap:10px;margin-top:13px}
+.av{width:26px;height:26px;border-radius:50%;flex:none}
+.l{height:10px;border-radius:5px;background:#e3e9ee}
+.l.s{background:#cfd8df}
+.waves{position:absolute;left:1040px;top:446px;display:flex;align-items:center;gap:7px;opacity:.9}
+.waves b{width:7px;border-radius:4px;background:linear-gradient(#0a72d8,#05b07e)}
+.feats{position:absolute;left:68px;right:68px;top:458px;border-top:2px solid #dfe5ea;padding-top:20px;display:flex;gap:28px}
+.f{flex:1}
+.f strong{display:block;font-family:"Jeju Gothic";font-weight:400;font-size:22px;letter-spacing:-.4px}
+.f:nth-child(1) strong{color:#0a72d8}.f:nth-child(2) strong{color:#00875f}.f:nth-child(3) strong{color:#d46a00}
+.f span{display:block;margin-top:7px;font-size:16.5px;color:#4e5f70;letter-spacing:-.3px}
+.foot{position:absolute;left:68px;right:68px;bottom:36px;display:flex;justify-content:space-between;font-size:15px;color:#6b7a88}
+.foot .warn{color:#b42318}
+</style></head><body>
+<div class="stripe"><i></i><i></i><i></i></div>
+<div class="left">
+  <img class="logo" src="../../public/logo-jc-live.png" alt="JC-LIVE">
+  <p class="eyebrow">제주특별자치도의회 방송</p>
+  <h1>의회 생방송 시청과<br><em>실시간 받아쓰기</em> 회의록</h1>
+  <p class="sub">방송을 최대 2개까지 함께 보고<br>AI가 작성한 회의록 초안을 확인합니다.</p>
+</div>
+<div class="card">
+  <div class="tiles">
+    <div class="tile"><div class="video"><span class="pill">방송 중</span><span class="play"></span>
+      <span class="bars"><b style="height:8px"></b><b style="height:16px"></b><b style="height:24px"></b><b style="height:14px"></b><b style="height:20px"></b><b style="height:9px"></b></span></div>
+      <p class="cap">본회의</p></div>
+    <div class="tile"><div class="video"><span class="pill">방송 중</span><span class="play"></span>
+      <span class="bars"><b style="height:12px"></b><b style="height:22px"></b><b style="height:10px"></b><b style="height:18px"></b><b style="height:26px"></b><b style="height:11px"></b></span></div>
+      <p class="cap">행정자치위원회</p></div>
+  </div>
+  <div class="panel">
+    <div class="ph"><strong>받아쓰기</strong><span class="ai">AI 후보정 완료</span></div>
+    <div class="line"><span class="av" style="background:#0a72d8"></span><span class="l s" style="width:62px"></span><span class="l" style="width:220px"></span></div>
+    <div class="line"><span class="av" style="background:#05b07e"></span><span class="l s" style="width:48px"></span><span class="l" style="width:268px"></span></div>
+    <div class="line"><span class="av" style="background:#f77f00"></span><span class="l s" style="width:56px"></span><span class="l" style="width:190px"></span></div>
+    <div class="line"><span class="av" style="background:#0a72d8"></span><span class="l s" style="width:62px"></span><span class="l" style="width:244px"></span></div>
+  </div>
+</div>
+<div class="feats">
+  <div class="f"><strong>2개 방송 함께 보기</strong><span>본회의·위원회 채널을 골라 동시에 시청</span></div>
+  <div class="f"><strong>실시간 받아쓰기</strong><span>1차 받아쓰기 후 AI가 후보정</span></div>
+  <div class="f"><strong>방송별 회의록</strong><span>핵심 내용 요약과 전체 받아쓰기 기록</span></div>
+</div>
+<div class="foot"><span>jc-live.xgfox54.workers.dev</span><span class="warn">※ 의회에서 공식 제공하는 서비스가 아닙니다</span></div>
+</body></html>
