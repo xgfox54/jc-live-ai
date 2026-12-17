@@ -8,7 +8,7 @@
 |---|---|
 | https://jc-live.xgfox54.workers.dev/ | Cloudflare 공개 사이트 |
 | https://jc-live.xgfox54.workers.dev/minutes | 종료된 방송의 공개 회의록 |
-| https://jc-live-ykh1.vercel.app/ | 기존 Vercel 주소. 현재 팀 사용량 초과로 HTTP 402 반환 |
+| https://jc-live-ykh1.vercel.app/ | 기존 Vercel 주소. 2026-12-17 프로젝트 삭제로 404 반환 |
 | 데스크톱 | 방송 수신, Whisper 전사, 화자분리, 후보정, 원음 및 전체 이력 보관 |
 | 데스크톱 127.0.0.1:4321 | 공개용 실시간 문장, 채널 상태, 일정, 이전 구간 조회 |
 | Cloudflare Workers VPC | 지정된 데스크톱 조회 포트로 HTTP/SSE 중계. 실시간 내용 영속 저장 없음 |
@@ -697,7 +697,7 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 배포 전 확인: 자동 시험 469개 중 468개 통과, 1개 건너뜀, 실패 0개. 빌드 결과 중 69개 파일이 운영본과 SHA-256 일치. 달라진 파일은 `index.html`·`minutes.html`·`og-image.png` 3개. 워커 코드 변경 없음.
 - 배포: 2026-12-17 16:26(한국시간) 판 `807a29b0-91cb-49a2-a564-0813f1a7fd9e`. 직전 판 `f4e224e0-6954-4353-b1f5-07fbdab29b85`(2026-12-15 19:43). 직전 판으로 롤백하면 미리보기 태그와 이미지만 빠짐.
 - 배포 후 확인: `verify-cloudflare.mjs` 87개 항목 통과. 운영 주소 `/`·`/minutes`의 메타 태그, 이미지 응답(200, `image/png`, SHA-256 앞 8자리 `eaa9ce68`, `Cross-Origin-Resource-Policy: cross-origin`) 확인.
-- 미반영: Vercel 주소는 12월 15일 화면 변경도 반영되지 않은 이전 판이며 이번에도 재배포하지 않음. 카카오톡에 이미 공유된 주소는 카카오 캐시 초기화 전까지 이전 미리보기가 표시될 수 있음.
+- Vercel: 12월 15일 화면 변경도 반영되지 않은 이전 판이었음. 사용자 지시로 같은 날 Vercel 프로젝트 `ykh1/jc-live` 삭제([VERCEL.md](VERCEL.md) 참조). 카카오톡에 이미 공유된 주소는 카카오 캐시 초기화 전까지 이전 미리보기가 표시될 수 있음.
 
 ## 중지·복구·롤백
 
