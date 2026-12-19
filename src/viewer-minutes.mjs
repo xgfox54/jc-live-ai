@@ -21,7 +21,10 @@ export function viewerMinuteList(registry) {
   let sessions = listCache.get(registry);
   if (!sessions) listCache.set(registry, sessions = new Map());
   const corrected = "json_extract(document,'$.ai_corrected')=1 AND trim(coalesce(json_extract(document,'$.corrected_text'),''))<>''";
-  const read = registry.db.prepare('SELECT document FROM segments WHERE session_id=? AND ' + corrected);
+  // Both reads stay inside the index segment_published_session (src/store.mjs); a document is read only for a sentence that is
+  // new or has a new version since the last pass.
+  const versions = registry.db.prepare('SELECT rowid AS row,version FROM segments WHERE session_id=? AND ' + corrected);
+  const readRow = registry.db.prepare('SELECT document FROM segments WHERE rowid=?');
   // When a meeting was on air: its first published sentence (recording start plus the sentence position on the first timeline)
   // and the end of its last recording. Collection starts on the waiting screen and the council page's own on-air times are
   // unreliable (2026-12-15: recording from 09:16, page "live" at 09:22, end times at midnight), so neither is shown. Replay
@@ -41,18 +44,26 @@ export function viewerMinuteList(registry) {
     const revision = [row.total,row.versions,row.last].join('/');
     let stats = sessions.get(row.session_id);
     if (stats?.revision !== revision) {
+      // Every change to a stored sentence raises its version (src/store.mjs), so an unchanged version means an unchanged row.
+      // During a meeting this reads the few new or corrected sentences instead of the whole session on every pass.
+      const rows = stats?.rows ?? new Map(); const present = new Set();
+      for (const { row: id, version } of versions.iterate(row.session_id)) {
+        present.add(id);
+        if (rows.get(id)?.version === version) continue;
+        const segment = JSON.parse(readRow.get(id).document);
+        rows.set(id, { version, speech: publicSpeech(segment), epoch: segment.timeline_epoch ?? 0, start: segment.start_ms, end: segment.end_ms });
+      }
+      for (const id of rows.keys()) if (!present.has(id)) rows.delete(id);
       const epochs = new Map(); let count = 0;
-      for (const entry of read.iterate(row.session_id)) {
-        const segment = JSON.parse(entry.document);
-        if (!publicSpeech(segment)) continue;
+      for (const segment of rows.values()) {
+        if (!segment.speech) continue;
         count++;
-        const epoch = segment.timeline_epoch ?? 0;
-        const range = epochs.get(epoch) ?? { first: Infinity, last: 0 };
-        range.first = Math.min(range.first,segment.start_ms); range.last = Math.max(range.last,segment.end_ms);
-        epochs.set(epoch,range);
+        const range = epochs.get(segment.epoch) ?? { first: Infinity, last: 0 };
+        range.first = Math.min(range.first,segment.start); range.last = Math.max(range.last,segment.end);
+        epochs.set(segment.epoch,range);
       }
       const duration = [...epochs.values()].reduce((sum,range) => sum + Math.max(0,range.last-range.first),0);
-      sessions.set(row.session_id, stats = { revision, count, duration, opening: epochs.get(0)?.first ?? Infinity });
+      sessions.set(row.session_id, stats = { revision, rows, count, duration, opening: epochs.get(0)?.first ?? Infinity });
     }
     for (const id of owners.get(row.session_id) ?? []) {
       const meeting = meetings.get(id) ?? { count: 0, duration: 0, first: Infinity }; meetings.set(id, meeting);

@@ -32,6 +32,17 @@ export class BroadcastRegistry {
       + 'CREATE TABLE IF NOT EXISTS minutes(broadcast_id TEXT PRIMARY KEY, document TEXT NOT NULL);');
     this.db.exec("CREATE INDEX IF NOT EXISTS broadcast_session_group ON broadcast_sessions(broadcast_id);"
       + "CREATE INDEX IF NOT EXISTS broadcast_gap_session ON events(json_extract(payload,'$.session_id')) WHERE kind='gap';");
+    // The fields of the minutes list, so the list is read from this index instead of the minutes documents (78 meetings,
+    // 55 MB on 2026-12-19; about 113 ms on every publication pass).
+    this.db.exec("CREATE INDEX IF NOT EXISTS minutes_summary ON minutes(json_extract(document,'$.title'),json_extract(document,'$.scheduled_at'),"
+      + "json_extract(document,'$.status'),json_extract(document,'$.updated_ms'),json_extract(document,'$.segment_count'),"
+      + "json_extract(document,'$.session_count'),broadcast_id);");
+  }
+  // A read-only process may open a database whose writer has not created an index yet; it then reads the documents.
+  hasIndex(name) {
+    this.indexes ??= new Set();
+    if (!this.indexes.has(name) && this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?").get(name)) this.indexes.add(name);
+    return this.indexes.has(name);
   }
   list() { return this.db.prepare('SELECT document FROM broadcasts ORDER BY rowid DESC').all().map(row => JSON.parse(row.document)); }
   get(id) { const row = this.db.prepare('SELECT document FROM broadcasts WHERE id=?').get(id); return row ? JSON.parse(row.document) : null; }
@@ -228,13 +239,16 @@ export class BroadcastRegistry {
   }
   minuteList() {
     const reviewExists = Boolean(this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='review_state'").get());
+    // INDEXED BY keeps SQLite on the covering indexes; it would otherwise read every document for the rowid order.
+    const reviewed = reviewExists && this.db.prepare("SELECT max(json_extract(document,'$.updated_ms')) AS time FROM review_state"
+      + (this.hasIndex('review_state_updated') ? ' INDEXED BY review_state_updated' : '') + ' WHERE id IN (?,?,?)');
     return this.db.prepare("SELECT broadcast_id AS id,json_extract(document,'$.title') AS title,json_extract(document,'$.scheduled_at') AS scheduled_at,"
       + "json_extract(document,'$.status') AS status,json_extract(document,'$.updated_ms') AS updated_ms,json_extract(document,'$.segment_count') AS segment_count,"
-      + "json_extract(document,'$.session_count') AS session_count FROM minutes ORDER BY rowid DESC").all().map(value => {
+      + "json_extract(document,'$.session_count') AS session_count,rowid AS sequence FROM minutes" + (this.hasIndex('minutes_summary') ? ' INDEXED BY minutes_summary' : ''))
+      .all().sort((a, b) => b.sequence - a.sequence).map(value => {
       if (reviewExists) {
         // The same sources as minutes(), so an unchanged meeting keeps the time it was last published with.
-        const updated = this.db.prepare("SELECT max(json_extract(document,'$.updated_ms')) AS time FROM review_state WHERE id IN (?,?,?)")
-          .get('structured:' + value.id, 'manual:' + value.id, 'final-speakers:' + value.id).time;
+        const updated = reviewed.get('structured:' + value.id, 'manual:' + value.id, 'final-speakers:' + value.id).time;
         value.updated_ms = Math.max(value.updated_ms, updated ?? 0);
       }
       return { id: value.id, title: value.title, scheduled_at: value.scheduled_at, status: value.status,

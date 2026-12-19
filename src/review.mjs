@@ -84,6 +84,9 @@ export class ReviewService {
     };
     store.on('event', this.onSession);
     store.db.exec('CREATE TABLE IF NOT EXISTS review_state(id TEXT PRIMARY KEY,document TEXT NOT NULL);');
+    // The minutes list reads each meeting's latest review time from this index (src/broadcast-registry.mjs minuteList) instead of
+    // the review documents themselves (111 MB on 2026-12-19, about 75 ms a pass).
+    store.db.exec("CREATE INDEX IF NOT EXISTS review_state_updated ON review_state(id,json_extract(document,'$.updated_ms'));");
     for (const row of store.db.prepare("SELECT id,document FROM review_state WHERE id LIKE 'job:%'").all()) {
       const job = JSON.parse(row.document);
       if (job.phase === 'running') this.save(row.id, { ...job, phase: 'interrupted' });

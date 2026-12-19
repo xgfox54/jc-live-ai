@@ -436,6 +436,19 @@ test('the minutes list gives the broadcast time a meeting covers, from the first
   // A summary without the field keeps none, so an older publisher and this reader hash the same index.
   const { duration_ms, ...older } = item; assert.equal('duration_ms' in minutesSummary(older), false);
 });
+test('the minutes list follows sentences added, corrected and hidden while a meeting runs', async t => {
+  // The list keeps each session's sentences between passes and reads again only rows with a new version (src/viewer-minutes.mjs).
+  const f = fixture(t); const record = f.attach(1); f.segments(1, 0, 3); f.minutes.flush();
+  const item = () => viewerMinuteList(f.registry).find(entry => entry.id === record.id);
+  assert.equal(item().segment_count, 3); assert.equal(item().duration_ms, 15000);
+  const row = f.store.segment({ session_id: 'session1', stream_id: 'ch1', start_ms: 60000, end_ms: 65000, raw_text: '새 원문' });
+  assert.equal(item().segment_count, 3);
+  f.store.correct(row.segment_id, { version: 1, origin: 'ai', text: '새 발언' });
+  assert.equal(item().segment_count, 4); assert.equal(item().duration_ms, 65000);
+  // A recording read again below -45 dBFS without speech evidence hides the sentence (src/silence-filter.mjs).
+  f.store.annotateSoundLevel(row.segment_id, { loudest_dbfs: -60 });
+  assert.equal(item().segment_count, 3); assert.equal(item().duration_ms, 15000);
+});
 test('an ended meeting lists when it was on air: its first sentence and the end of its last recording, without replay recoveries', async t => {
   const f = fixture(t); const record = f.attach(1); f.segments(1, 2, 3);
   const started = Date.UTC(2026, 11, 15, 1, 0);

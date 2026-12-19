@@ -4,6 +4,7 @@
 # ///
 from __future__ import annotations
 
+import array
 import ctypes as ct
 import os
 from dataclasses import dataclass
@@ -147,8 +148,10 @@ class NativeModel:
         )
         self.streams[key] = handle
 
-    def push(self, key: str, samples: list[float]) -> None:
-        audio = (ct.c_float * len(samples))(*samples)
+    def push(self, key: str, samples: array.array[float]) -> None:
+        if samples.typecode != "f":
+            raise NativeError("Expected 32-bit float samples")
+        audio = (ct.c_float * len(samples)).from_buffer(samples)
         self.check(
             cast(
                 "int",

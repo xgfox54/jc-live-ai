@@ -47,18 +47,28 @@ function sendJson(req, res, headers, text, encoded = new Map()) {
 // and a stopping or restarting worker is not ready, so both report 'stopped'.
 export const engineStatus = scheduler => scheduler.accepting === true && scheduler.engine?.ready === true ? 'running' : 'stopped';
 
+// The broadcast tables are never dropped, so a database that has them is not looked up again.
+const broadcastTables = new WeakSet();
 function publicBroadcastFilter(store, sessionExpression) {
-  const tables = store.db.prepare("SELECT count(*) AS total FROM sqlite_master WHERE type='table' AND name IN ('broadcasts','broadcast_sessions')").get();
-  if (tables.total !== 2) return '';
+  if (!broadcastTables.has(store.db)) {
+    const tables = store.db.prepare("SELECT count(*) AS total FROM sqlite_master WHERE type='table' AND name IN ('broadcasts','broadcast_sessions')").get();
+    if (tables.total !== 2) return '';
+    broadcastTables.add(store.db);
+  }
   return `AND NOT EXISTS (SELECT 1 FROM broadcast_sessions bs JOIN broadcasts b ON b.id=bs.broadcast_id
     WHERE bs.session_id=${sessionExpression} AND json_type(b.document,'$.test_run')='true')`;
 }
-function publicSession(store, value) {
+// `known` keeps the answer per session for one snapshot. A snapshot of 14 channels asked the same few sessions about
+// 3,000 times (about 110 ms, 2026-12-19).
+function publicSession(store, value, known = null) {
   if (value.test_run === true) return false;
   if (!value.session_id) return true;
-  if (store.db.prepare("SELECT 1 FROM sessions WHERE id=? AND json_type(document,'$.test_run')='true'").get(value.session_id)) return false;
+  if (known?.has(value.session_id)) return known.get(value.session_id);
   const filter = publicBroadcastFilter(store, '?');
-  return !filter || Boolean(store.db.prepare(`SELECT 1 WHERE 1=1 ${filter}`).get(value.session_id));
+  const result = !store.db.prepare("SELECT 1 FROM sessions WHERE id=? AND json_type(document,'$.test_run')='true'").get(value.session_id)
+    && (!filter || Boolean(store.db.prepare(`SELECT 1 WHERE 1=1 ${filter}`).get(value.session_id)));
+  known?.set(value.session_id, result);
+  return result;
 }
 function publicSegments(store, query) {
   const limit = query.limit ?? 100;
@@ -90,7 +100,7 @@ function publicLiveSegments(store, stream, broadcast) {
     ORDER BY json_extract(document,'$.preview_updated_ms') DESC,rowid DESC LIMIT 200`)
     .all(stream, ...(broadcast ? [broadcast] : [])).map(row => ({ ...JSON.parse(row.document), sequence: row.rowid }));
 }
-function pendingManifest(store, stream, broadcast) {
+function pendingManifest(store, stream, broadcast, known = new Map()) {
   const rows = store.db.prepare(`SELECT document FROM segments WHERE stream_id=?
     AND json_extract(document,'$.live_preview')=1 AND json_extract(document,'$.ai_corrected')=0
     AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.id=segments.session_id AND json_type(sessions.document,'$.test_run')='true')
@@ -99,7 +109,7 @@ function pendingManifest(store, stream, broadcast) {
     ORDER BY rowid LIMIT 10001`).all(stream, ...(broadcast ? [broadcast] : []));
   return { stream_id: stream, broadcast_id: broadcast ?? null, complete: rows.length <= 10000,
     segment_ids: rows.slice(0, 10000).map(row => JSON.parse(row.document))
-      .filter(row => publicSession(store, row) && viewerLiveSegment(row)?.display_state === 'draft').map(row => row.segment_id) };
+      .filter(row => publicSession(store, row, known) && viewerLiveSegment(row)?.display_state === 'draft').map(row => row.segment_id) };
 }
 
 export function viewerStream(stream) {
@@ -174,8 +184,10 @@ export function viewerSnapshot(context, ids, texts = ids) {
   const { store, scheduler, registry } = context;
   const textIds = ids.filter(id => texts.includes(id));
   const broadcasts = Object.fromEntries(store.streams().filter(stream => stream.broadcast_id).map(stream => [stream.stream_id, stream.broadcast_id]));
-  const belongs = value => publicSession(store, value)
-    && (!broadcasts[value.stream_id] || registry?.forSession(value.session_id) === broadcasts[value.stream_id]);
+  const known = new Map(); const owners = new Map();
+  const owner = session => { if (!owners.has(session)) owners.set(session, registry?.forSession(session)); return owners.get(session); };
+  const belongs = value => publicSession(store, value, known)
+    && (!broadcasts[value.stream_id] || owner(value.session_id) === broadcasts[value.stream_id]);
   const snapshot = store.snapshot(ids, broadcasts, true, []);
   const pages = textIds.map(stream => ({ stream, ...publicSegments(store, { stream, broadcast: broadcasts[stream], published: true }) }));
   const states = [...new Map([...store.states(), ...scheduler.states()].map(s => [s.stream_id, s])).values()];
@@ -185,7 +197,7 @@ export function viewerSnapshot(context, ids, texts = ids) {
   const recent = item => item.display_state !== 'removed' || Date.now() - (item.audio_received_ms ?? 0) < 600_000;
   return { ...snapshot, publication_policy: 'ai-corrected-v1', schedule: context.schedule?.view() ?? null, engine: engineStatus(scheduler),
     live_policy: 'whisper-draft-v1', live_segments: textIds.flatMap(id => publicLiveSegments(store, id, broadcasts[id]).filter(belongs).map(viewerLiveSegment).filter(item => item && recent(item))),
-    live_pending: textIds.map(id => pendingManifest(store, id, broadcasts[id])),
+    live_pending: textIds.map(id => pendingManifest(store, id, broadcasts[id], known)),
     ...deliveryHealth(context, ids, { states: currentStates }),
     streams: snapshot.streams.map(viewerStream), segments: pages.flatMap(page => page.items).map(viewerSegment).filter(Boolean),
     before: Object.fromEntries(pages.map(page => [page.stream, page.before])),
