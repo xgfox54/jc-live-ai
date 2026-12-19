@@ -3,6 +3,7 @@ import { HttpError } from './validate.mjs';
 import { peopleCandidates } from './people-reference.mjs';
 import { committees } from '../public/committees.mjs';
 import { acousticOverlay, voiceCandidates, groupNames, groupIdentities, sentenceParts, updateProfiles, profileMatches } from './speaker-acoustics.mjs';
+import { faceNames, enrollFaces } from './face-review.mjs';
 import { decisionOverlay } from './speaker-decisions.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -397,8 +398,8 @@ const instruction = '회의가 끝난 후 발언자를 확인합니다. 입력�
   + '출력은 {"assignments":[{"id":"구간 id","name":"후보 이름 또는 null","evidence_id":"후보 evidence_id 또는 null"}]} JSON만 작성합니다.';
 
 export class FinalSpeakerReview {
-  constructor({ registry, review, ai, directory, acoustics }) {
-    Object.assign(this, { registry, review, ai, directory, acoustics }); this.closed = false;
+  constructor({ registry, review, ai, directory, acoustics, faces }) {
+    Object.assign(this, { registry, review, ai, directory, acoustics, faces }); this.closed = false;
     for (const record of registry.list()) {
       const job = review.get('speaker-job:' + record.id);
       if (job?.phase === 'running') review.save('speaker-job:' + record.id, { ...job, phase: 'interrupted' });
@@ -437,7 +438,16 @@ export class FinalSpeakerReview {
       const acoustic = this.acoustics ? await this.acoustics.prepare(id, rows, job.source_hash, signal, value => {
         job.acoustic_progress = value; job.updated_ms = Date.now(); this.review.save('speaker-job:' + id, job);
       }) : { phase: 'unconfigured', features: [] };
-      job.acoustics = { phase: acoustic.phase, missing: acoustic.missing?.length ?? 0, stats: acoustic.stats }; job.stage = 'identity';
+      job.acoustics = { phase: acoustic.phase, missing: acoustic.missing?.length ?? 0, stats: acoustic.stats };
+      // The face check reads the council replay; a failure there (network, missing replay) leaves the review without face names.
+      job.stage = 'faces'; this.review.save('speaker-job:' + id, job);
+      let face = { phase: 'unconfigured', clips: [] };
+      if (this.faces) {
+        try { face = await this.faces.prepare(id, rows, acoustic.features ?? [], job.source_hash, signal, value => {
+          job.face_progress = value; job.updated_ms = Date.now(); this.review.save('speaker-job:' + id, job); }); }
+        catch (error) { if (signal.aborted || error.code === 'CAPTURE_PRIORITY') throw error; face = { phase: 'failed', error: String(error.message).slice(0, 200), clips: [] }; }
+      }
+      job.faces = { phase: face.phase, checked: face.checked ?? 0, reason: face.reason ?? face.error ?? null }; job.stage = 'identity';
       // Offline clusters may merge different people. Keep text evidence independent of those clusters.
       const people = peopleCandidates(record, this.directory, this.review.get('speaker-roster:' + id)?.people);
       const people_hash = hash(people);
@@ -531,6 +541,23 @@ export class FinalSpeakerReview {
         if (identity.role === 'member' && owners[index] && identity.name !== owners[index] && !presiders.has(identity.name)) return;
         assignments[row.segment_id] = identity; profile_assigned++;
       });
+      // Talking faces in the council replay (src/face-review.mjs) name sentences still without a name: the checked sentence
+      // itself, and a voice group that most of its checked sentences show one person talking. Rule evidence for other people
+      // wins; a group name also keeps the member-turn limit of voice names. A face that disagrees with a name already given
+      // is an administrator review candidate.
+      const faced = faceNames(face.clips, acoustic.features ?? [], face.people ?? {}); let face_assigned = 0; const face_conflicts = [];
+      rows.forEach((row, index) => {
+        const identity = faced[row.segment_id]; if (!identity || blocked.has(row.segment_id)) return;
+        if (assignments[row.segment_id]) {
+          if (identity.via === 'sentence' && assignments[row.segment_id].name !== identity.name)
+            face_conflicts.push({ segment_id: row.segment_id, current_name: assignments[row.segment_id].name, face_name: identity.name, similarity: identity.similarity });
+          return;
+        }
+        const named = new Set(candidatesFor(index, linkRows, anchors).map(candidate => candidate.name));
+        if (named.size && !named.has(identity.name)) return;
+        if (identity.via === 'group' && identity.role === 'member' && owners[index] && identity.name !== owners[index] && !presiders.has(identity.name)) return;
+        assignments[row.segment_id] = identity; face_assigned++;
+      });
       // A sentence holding a change of voice is split, and each part takes the name of its voice group (step 2, 2026-12-15).
       const identities = groupIdentities(acoustic.features ?? [], text_assignments);
       const featureOf = new Map((acoustic.features ?? []).map(feature => [feature.segment_id, feature]));
@@ -544,8 +571,8 @@ export class FinalSpeakerReview {
       });
       const assigned = Object.values(assignments).filter(Boolean).length;
       const result = { ...job, phase: assigned === rows.length ? 'complete' : 'partial', updated_ms: Date.now(),
-        assigned, unresolved: rows.length - assigned, assignments, text_assignments, voice_assigned, group_assigned, profile_assigned, parts,
-        people, people_hash, acoustic_conflicts, method: REVIEW_METHOD,
+        assigned, unresolved: rows.length - assigned, assignments, text_assignments, voice_assigned, group_assigned, profile_assigned, face_assigned, parts,
+        people, people_hash, acoustic_conflicts, face_conflicts, method: REVIEW_METHOD,
         // What the review was made from, so that its names for unchanged sentences stay in force after a later change
         // (BroadcastRegistry.keptSpeakers).
         versions: Object.fromEntries(rows.map(row => [row.segment_id, row.version])), roster_version: this.review.get('speaker-roster:' + id)?.version ?? 0,
@@ -558,6 +585,13 @@ export class FinalSpeakerReview {
           .filter(([, identity]) => identity?.method === 'administrator').map(([key, identity]) => [key, { ...identity, evidence_kind: 'administrator' }]));
         const confirmed = { ...Object.fromEntries(Object.entries(text_assignments).filter(([, identity]) => identity)), ...administrator };
         this.review.save('speaker-profiles', updateProfiles(this.review.get('speaker-profiles'), acoustic.features, confirmed, id));
+      }
+      if (profilesOn && face.clips?.length) {
+        // Faces of people named by rule evidence or the administrator, for meetings where no official portrait exists.
+        const administrator = Object.fromEntries(Object.entries(decisionOverlay({ assignments: {} }, decisions, rows)?.assignments ?? {})
+          .filter(([, identity]) => identity?.method === 'administrator'));
+        const confirmed = { ...Object.fromEntries(Object.entries(text_assignments).filter(([, identity]) => identity)), ...administrator };
+        this.review.save('face-profiles', enrollFaces(this.review.get('face-profiles'), face.clips, confirmed, id));
       }
       this.review.save('final-speakers:' + id, result); this.review.save('speaker-job:' + id, { ...job, phase: result.phase, updated_ms: result.updated_ms });
       this.review.store.audit?.({ action: 'speakers.final-review', broadcast_id: id, assigned, unresolved: result.unresolved });

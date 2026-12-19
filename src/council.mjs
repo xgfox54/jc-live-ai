@@ -74,6 +74,28 @@ function replayEntries(text, base, pattern) {
     return new URL(line, base);
   });
 }
+// The video rendition of a finished replay: its segments with their start on the replay clock, which the audio-only rendition
+// shares (the face check reads two seconds of picture and sound around a sentence from one segment, src/face-review.mjs).
+export async function replayVideoSegments(playlist, { signal, fetchImpl = fetch } = {}) {
+  const master = new URL(councilReplay(playlist));
+  const lists = replayEntries((await replayGet(master, signal, 65536, fetchImpl)).toString('utf8'), master, /^chunklist_w\d+\.m3u8$/);
+  if (lists.length !== 1) throw new Error('Expected one video replay playlist');
+  const text = (await replayGet(lists[0], signal, 4_194_304, fetchImpl)).toString('utf8');
+  if (!/^#EXT-X-ENDLIST\s*$/m.test(text)) throw new Error('Replay playlist is not complete');
+  const segments = []; let at = 0; let duration = null;
+  for (const line of text.split(/\r?\n/).map(item => item.trim())) {
+    const length = line.match(/^#EXTINF:([\d.]+)/);
+    if (length) { duration = Number(length[1]); continue; }
+    if (!line || line.startsWith('#')) continue;
+    if (!/^media_w\d+_\d+\.ts$/.test(line) || !Number.isFinite(duration)) throw new Error('Unexpected replay playlist entry');
+    segments.push({ url: new URL(line, lists[0]).href, start_ms: Math.round(at * 1000), duration_ms: Math.round(duration * 1000) });
+    at += duration; duration = null;
+  }
+  if (!segments.length || segments.length > 6000) throw new Error('Unexpected replay length');
+  return segments;
+}
+// One video segment of the replay (about 10 seconds, 2 to 4 MB).
+export const replaySegment = (url, signal, fetchImpl = fetch) => replayGet(url, signal, 33_554_432, fetchImpl);
 // Writes the audio-only rendition of a finished replay (concatenated AAC segments) to file.
 export async function downloadReplayAudio(playlist, file, { signal, fetchImpl = fetch } = {}) {
   const master = new URL(councilReplay(playlist)); master.search = 'wowzaaudioonly';

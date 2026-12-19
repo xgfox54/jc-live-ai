@@ -460,3 +460,30 @@ test('a review that analyzes the recordings waits while a channel is taking in s
     assert.equal(f.final.state(f.id).job.phase, 'complete'); assert.equal(f.registry.finalSpeakers(f.id).assigned, 2);
   } finally { await f.close(); }
 });
+
+test('talking faces name sentences still without a name, report disagreements and enroll faces of text-named speakers', async () => {
+  const f = fixture({ count: 3 });
+  try {
+    const source = f.registry.segments(f.id);
+    // The third sentence starts a new speaker whose short self-introduction names nobody, so no rule names it.
+    for (const [i, text] of ['이경심입니다. 질의합니다.', '그 부분은 검토하고 있습니다.', '국장 김치입니다. 예산은 그대로 편성했습니다.'].entries())
+      f.store.correct(source[i].segment_id, { version: source[i].version, text, origin: 'ai' });
+    const ids = source.map(row => row.segment_id);
+    const people = { 'person:official:강애숙': { name: '강애숙', role: 'official', title: '경제활력국장' }, 'person:member:정다운': { name: '정다운', role: 'member', title: '의원' } };
+    const face = (key, similarity, talking, vector) => ({ best: { key, similarity }, second: { key: 'person:member:x', similarity: 0.1 }, talking, size: 0.12, ...(vector ? { vector } : {}) });
+    f.final.faces = { prepare: async () => ({ phase: 'complete', checked: 3, people, clips: [
+      { segment_id: ids[0], tracks: [face('person:member:정다운', 0.2, 2.1, [0.6, 0.8])] },
+      { segment_id: ids[1], tracks: [face('person:official:강애숙', 0.62, 1.4), face('person:member:정다운', 0.7, -2)] },
+      { segment_id: ids[2], tracks: [face('person:official:강애숙', 0.58, 0.9), face('person:member:정다운', 0.7, -1.5)] }] }) };
+    f.final.start(f.id); await f.final.pending;
+    const result = f.registry.finalSpeakers(f.id);
+    // A name from rule evidence stays; the face that disagrees is listed for the administrator.
+    assert.equal(result.assignments[ids[0]].name, '이경심'); assert.equal(result.assignments[ids[1]].name, '이경심');
+    assert.deepEqual(result.face_conflicts.map(item => [item.segment_id, item.current_name, item.face_name]), [[ids[1], '이경심', '강애숙']]);
+    // A sentence no rule names takes the talking face; the listening member is not taken for the speaker.
+    assert.equal(result.assignments[ids[2]].name, '강애숙'); assert.equal(result.assignments[ids[2]].method, 'face'); assert.equal(result.face_assigned, 1);
+    // The self-introduced member's talking face is kept for later meetings.
+    const profiles = f.review.get('face-profiles').people;
+    assert.deepEqual(Object.keys(profiles), ['person:member:이경심']); assert.deepEqual(profiles['person:member:이경심'].vectors[0].vector, [0.6, 0.8]);
+  } finally { await f.close(); }
+});

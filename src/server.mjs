@@ -23,6 +23,7 @@ import { CorrectionService } from './ai-correction.mjs';
 import { ReviewService } from './review.mjs';
 import { FinalSpeakerReview } from './final-speakers.mjs';
 import { SpeakerAcoustics } from './speaker-acoustics.mjs';
+import { FaceReview } from './face-review.mjs';
 import { SpeakerDecisions } from './speaker-decisions.mjs';
 import { VideoAlignment } from './video-alignment.mjs';
 import { ReplayRecovery } from './replay-recovery.mjs';
@@ -81,7 +82,8 @@ export function createService(context) {
   const audioReview = new AudioReview({ ...context, registry });
   const speakerDecisions = review.speakerDecisions = new SpeakerDecisions({ registry, review, store, directory: speakerDirectory });
   const acoustics = new SpeakerAcoustics({ registry, review, audioReview, config, scheduler });
-  const finalSpeakers = review.finalSpeakers = new FinalSpeakerReview({ registry, review, ai: correctionAI, directory: speakerDirectory, acoustics });
+  const faces = new FaceReview({ registry, review, config, scheduler });
+  const finalSpeakers = review.finalSpeakers = new FinalSpeakerReview({ registry, review, ai: correctionAI, directory: speakerDirectory, acoustics, faces });
   const videoAlignment = review.videoAlignment = new VideoAlignment({ registry, review, store, config, scheduler });
   const replayRecovery = review.replayRecovery = new ReplayRecovery({ registry, review, store, config, scheduler, inputs: context.inputs, minutes, videoAlignment });
   const captureRecording = new CaptureRecording(context);
