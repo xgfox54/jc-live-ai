@@ -49,7 +49,11 @@ export function publicSegment(value) {
     audio_received_ms: optional(s.audio_received_ms, int),
     sequence: optional(s.sequence, int),
     version: int(s.version), speaker_id: optional(s.speaker_id, value => { if (value < 1 || value > 8) fail(); return int(value); }),
-    ...speakerFields(s) };
+    ...speakerFields(s),
+    // A name found during the meeting from the talking face (src/face-live.mjs). Left out when absent, so a publisher that does
+    // not send it and a reader that knows it compute the same publication hash.
+    ...(s.speaker_name === undefined || s.speaker_name === null ? {} : { speaker_name: str(s.speaker_name, 60),
+      speaker_role: ['member', 'official'].includes(s.speaker_role) ? s.speaker_role : fail() }) };
 }
 function speakerFields(s) {
   if (!s.speaker_state) return {};

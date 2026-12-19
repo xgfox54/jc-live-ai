@@ -24,6 +24,7 @@ import { ReviewService } from './review.mjs';
 import { FinalSpeakerReview } from './final-speakers.mjs';
 import { SpeakerAcoustics } from './speaker-acoustics.mjs';
 import { FaceReview } from './face-review.mjs';
+import { FaceLive } from './face-live.mjs';
 import { SpeakerDecisions } from './speaker-decisions.mjs';
 import { VideoAlignment } from './video-alignment.mjs';
 import { ReplayRecovery } from './replay-recovery.mjs';
@@ -83,6 +84,7 @@ export function createService(context) {
   const speakerDecisions = review.speakerDecisions = new SpeakerDecisions({ registry, review, store, directory: speakerDirectory });
   const acoustics = new SpeakerAcoustics({ registry, review, audioReview, config, scheduler });
   const faces = new FaceReview({ registry, review, config, scheduler });
+  const faceLive = new FaceLive({ store, scheduler, config, review, registry }); faceLive.start();
   const finalSpeakers = review.finalSpeakers = new FinalSpeakerReview({ registry, review, ai: correctionAI, directory: speakerDirectory, acoustics, faces });
   const videoAlignment = review.videoAlignment = new VideoAlignment({ registry, review, store, config, scheduler });
   const replayRecovery = review.replayRecovery = new ReplayRecovery({ registry, review, store, config, scheduler, inputs: context.inputs, minutes, videoAlignment });
@@ -172,7 +174,7 @@ export function createService(context) {
             feed.connect(req, res, ids, integer(url.searchParams.get('after') ?? 0, 0, Number.MAX_SAFE_INTEGER)); return;
           case '/api/admin/metrics':
             json(res, { ...scheduler.metrics, process: process.memoryUsage(), engine: scheduler.engine.metadata,
-              states: scheduler.states(), samples: scheduler.samples, viewers: { ...feed.metrics,
+              states: scheduler.states(), samples: scheduler.samples, face_live: faceLive.view(), viewers: { ...feed.metrics,
                 active: feed.clients.size + viewer.feed.clients.size } }); return;
           default: throw new HttpError(404, 'Route not found');
         }
@@ -271,7 +273,7 @@ export function createService(context) {
   server.maxConnections = 400; server.requestTimeout = 15_000; server.headersTimeout = 10_000;
   return { server, feed, viewerFeed: viewer.feed, desktopLive, monitor, discovery, schedule, registry, minutes, cloudSync, correctionAI, liveCorrection, speakerDirectory, review, finalSpeakers, videoAlignment, audioReview, modelManager, retention, async close() {
     await desktopLive?.close();
-    await retention.close(); await finalSpeakers.close(); await replayRecovery.close(); await videoAlignment.close(); await review.close(); await audioReview.close(); await modelManager.close();
+    await retention.close(); await faceLive.close(); await finalSpeakers.close(); await replayRecovery.close(); await videoAlignment.close(); await review.close(); await audioReview.close(); await modelManager.close();
     await discovery.close(); await monitor.close(); await handoff.close(); await correctionAI.close(); await cloudSync.close(); minutes.close();
     feed.close(); viewer.feed.close(); server.closeAllConnections();
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

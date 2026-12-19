@@ -146,6 +146,21 @@ export class Store extends EventEmitter {
     });
     if (event) this.emit('event', event); return event;
   }
+  // A name found during the meeting by the talking-face check (src/face-live.mjs). It is shown with the live sentence; the
+  // speaker number, text and corrections stay, and the names after the meeting come from the post-meeting review.
+  annotateLiveSpeaker(id, identity) {
+    if (typeof identity?.name !== 'string' || !identity.name.trim() || identity.name.length > 60 || !['member', 'official'].includes(identity.role))
+      throw new HttpError(400, 'Invalid live speaker');
+    const event = this.transaction(() => {
+      const row = this.db.prepare('SELECT document FROM segments WHERE id=?').get(id); if (!row) return null;
+      const current = JSON.parse(row.document); if (current.live_speaker?.name === identity.name) return null;
+      const updated = { ...current, live_speaker: { name: identity.name, role: identity.role, title: identity.title ?? null, via: identity.via ?? 'clip',
+        similarity: identity.similarity ?? null, at_ms: Date.now() }, version: current.version + 1 };
+      this.db.prepare('UPDATE segments SET version=?,document=? WHERE id=?').run(updated.version, JSON.stringify(updated), id);
+      return this.writeEvent('segment', updated);
+    });
+    if (event) this.emit('event', event); return event;
+  }
   speaker(id, version, speaker, method = 'manual') {
     if (speaker !== null && (!Number.isInteger(speaker) || speaker < 1 || speaker > 8)) throw new HttpError(400, '참여자 번호는 1~8입니다.');
     const event = this.transaction(() => {

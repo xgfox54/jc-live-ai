@@ -126,10 +126,12 @@ export function viewerSegment(segment) {
   return { stream_id, session_id, timeline_epoch, segment_id, start_ms, end_ms, ...displayTimes(segment), text: publicText(corrected_text),
     sequence: Number.isSafeInteger(segment.sequence) && segment.sequence > 0 ? segment.sequence : null,
     audio_received_ms: Number.isSafeInteger(segment.audio_received_ms) && segment.audio_received_ms > 0 ? segment.audio_received_ms : null,
-    ai_corrected: true, version, speaker_id: speaker_id ?? null,
+    ai_corrected: true, version, speaker_id: speaker_id ?? null, ...liveName(segment),
     ...(segment.speaker_state ? { speaker_scope: segment.speaker_scope ?? null, speaker_state: segment.speaker_state,
       speaker_ids: [...new Set((segment.speaker_turns ?? []).filter(turn => turn.end_ms - turn.start_ms >= 200).map(turn => turn.speaker_id))] } : {}) };
 }
+// The name the talking-face check found during the meeting (src/face-live.mjs), when there is one.
+const liveName = segment => segment.live_speaker?.name ? { speaker_name: segment.live_speaker.name, speaker_role: segment.live_speaker.role } : {};
 export function viewerLiveSegment(segment) {
   if (segment.live_preview !== true) return null;
   const corrected = viewerSegment(segment);
@@ -142,7 +144,7 @@ export function viewerLiveSegment(segment) {
   return { stream_id, session_id, segment_id, timeline_epoch, start_ms, end_ms, ...displayTimes(segment), version,
     sequence: segment.sequence ?? null, audio_received_ms: segment.audio_received_ms ?? null,
     text: draft ? publicText(segment.raw_text).slice(0, 5000) : '', ai_corrected: false,
-    display_state: draft ? 'draft' : 'removed', speaker_id: segment.speaker_id ?? null };
+    display_state: draft ? 'draft' : 'removed', speaker_id: segment.speaker_id ?? null, ...(draft ? liveName(segment) : {}) };
 }
 function viewerEvent(event, context) {
   const { store, registry } = context;
