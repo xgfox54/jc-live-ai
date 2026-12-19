@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { constants, setPriority } from 'node:os';
 import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
 import { boundedLog } from './bounded-log.mjs';
@@ -23,6 +24,9 @@ export class DiarizationEngine {
     this.child = spawn(this.config.diarizationPython ?? 'python', ['-B', '-u', '-s',
       fileURLToPath(new URL('../worker/diarization_stream.py', import.meta.url)), directory, String(chunk)],
     { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Transcription and AI correction come first (2026-12-19 request); speaker labels may arrive later. When the CPU is busy the
+    // diarizer gives way to audio input, the Whisper worker and the server, like the talking-face check (src/face-live.mjs).
+    try { setPriority(this.child.pid, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* priority is best effort */ }
     this.child.stderr.pipe(this.log);
     const startup = new Promise((resolveReady, reject) => {
       const timer = setTimeout(() => { this.fail(new Error('Diarization startup deadline exceeded')); this.child.kill(); }, 60000);
