@@ -65,20 +65,25 @@ if (config.liveDiarization === true) {
 }
 if (config.acousticVad) scheduler.vad = new AcousticVad(config.acousticVad);
 const inputs = new FileInputs(scheduler, config);
-const service = createService({ store, scheduler, inputs, config, configPath, shutdown: () => stop().catch(error => {
+// Why the engine last stopped, read by the desktop watchdog (scripts/start-cloudflare.ps1 -Watchdog): an engine stopped by
+// the administrator stays stopped; one that ended with an error, or whose record still says running after its process is
+// gone, is started again.
+const exitMarker = resolve(config.exitMarker ?? 'data/engine-exit.json');
+const markExit = state => { try { writeFileSync(exitMarker, JSON.stringify({ state, pid: process.pid, at: Date.now() })); } catch { /* best effort */ } };
+const service = createService({ store, scheduler, inputs, config, configPath, shutdown: () => stop('manual').catch(error => {
   process.stderr.write(error.message + '\n'); process.exitCode = 1;
 }) });
 let stopping = false;
 // When the lease lapses the desktop is back: stop collecting at once, then shut down normally.
 const standbyTimer = config.standbyLeaseFile ? setInterval(() => {
   if (standbyLease() || stopping) return;
-  inputs.close().then(() => stop()).catch(error => {
+  inputs.close().then(() => stop('lease')).catch(error => {
     process.stderr.write(JSON.stringify({ event: 'standby.expired', error: error.message }) + '\n'); process.exitCode = 1;
   });
 }, 2000) : null;
 standbyTimer?.unref();
-async function stop() {
-  if (stopping) return; stopping = true;
+async function stop(reason = 'manual') {
+  if (stopping) return; stopping = true; markExit(reason);
   clearInterval(standbyTimer);
   // New collection stops first, so no audio is taken after a handover while the other services close.
   await service.monitor.close(); await service.discovery.close(); await inputs.close();
@@ -86,11 +91,11 @@ async function stop() {
   service.minutes.flush(); await service.cloudSync.flush({ force: true });
   if (service.server.listening) await service.close(); else { await service.desktopLive?.close(); service.minutes.close(); } store.close();
 }
-process.on('SIGINT', () => stop().catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; }));
-process.on('SIGTERM', () => stop().catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; }));
+process.on('SIGINT', () => stop('manual').catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; }));
+process.on('SIGTERM', () => stop('manual').catch(error => { process.stderr.write(error.message + '\n'); process.exitCode = 1; }));
 for (const kind of ['unhandledRejection', 'uncaughtException']) process.on(kind, error => {
   process.stderr.write(JSON.stringify({ level: 'error', event: 'process.' + kind, error: error?.message ?? String(error) }) + '\n');
-  process.exitCode = 1; stop().catch(() => {});
+  process.exitCode = 1; stop('error').catch(() => {});
 });
 try {
   await engine.start();
@@ -103,9 +108,10 @@ try {
     service.schedule.start();
     if (!config.manualMode) service.speakerDirectory.start(); else await service.speakerDirectory.load();
     if (!config.manualMode) { service.monitor.start(); service.discovery.start(); service.cloudSync.start(); service.retention.start(); }
+    markExit('running');
     process.stdout.write(JSON.stringify({ event: 'service.ready', url: 'http://127.0.0.1:' + service.server.address().port,
       engine: engine.metadata, diarization: scheduler.diarizer?.engine.metadata ?? null, manual: config.manualMode === true }) + '\n');
   }
 } catch (error) {
-  await stop(); process.stderr.write(error.message + '\n'); process.exitCode = 1;
+  await stop('error'); process.stderr.write(error.message + '\n'); process.exitCode = 1;
 }
