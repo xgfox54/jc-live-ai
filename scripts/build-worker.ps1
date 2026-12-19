@@ -6,6 +6,9 @@ param(
   [Parameter(Mandatory=$true)][string]$TargetDirectory,
   [ValidateSet('vulkan','cuda')][string]$Backend = 'vulkan',
   [string]$CudaArchitectures = '89',
+  # The standby laptop (i7-9750H, GTX 1660 Ti) has no AVX-512, so its worker is built with -Portable -CudaArchitectures 75.
+  # A default build tunes ggml to the building CPU (-march=native) and stops with 0xC000001D on an older processor.
+  [switch]$Portable,
   [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
@@ -29,6 +32,7 @@ foreach ($path in @($vsPath,$sdkPath,$clangPath,$targetPath,$worker)) {
 }
 if (!(Test-Path -LiteralPath $vsPath -PathType Leaf)) { throw 'Visual Studio environment script missing' }
 $cargo = if ($Check) { 'cargo clippy --locked --release --features ' + $Backend + ' -- -D warnings' } else { 'cargo build --locked --release --features ' + $Backend }
+if ($Portable) { $backendEnv += ' && set "CMAKE_PROJECT_INCLUDE_BEFORE=' + (Join-Path $PSScriptRoot 'ggml-portable.cmake').Replace('\','/') + '"' }
 $command = 'call "' + $vsPath + '" && ' + $backendEnv + ' && set "LIBCLANG_PATH=' + $clangPath +
   '" && set "CC=' + $clangPath + '\clang-cl.exe" && set "CXX=' + $clangPath +
   '\clang-cl.exe" && set "CFLAGS=/utf-8" && set "CXXFLAGS=/EHsc /utf-8" && set "CMAKE_GENERATOR=Ninja" && set "CARGO_TARGET_DIR=' +
