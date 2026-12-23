@@ -49,12 +49,12 @@ export class DiarizationEngine {
       fileURLToPath(new URL('../worker/diarization_stream.py', import.meta.url)), directory, String(chunk)],
     { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child; this.generation++; this.stats.starts++;
-    // Transcription and AI correction come first; when the CPU is busy the diarizer gives way to audio input, the Whisper
-    // worker and the server, like the talking-face check (src/face-live.mjs).
-    try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* priority is best effort */ }
     child.stderr?.pipe(this.log, { end: false });
+    // The model loads at normal priority and the deadline allows three minutes: on 2026-12-23 at 13:27, with the desktop CPU at
+    // 83%, a diarizer already lowered while it loaded missed the 60-second deadline twice. Once ready it gives way to audio
+    // input, the Whisper worker and the server, like the talking-face check (src/face-live.mjs).
     const startup = new Promise((resolveReady, reject) => {
-      const timer = setTimeout(() => { this.fail(new Error('Diarization startup deadline exceeded'), child); }, this.config.diarizationStartupMs ?? 60000);
+      const timer = setTimeout(() => { this.fail(new Error('Diarization startup deadline exceeded'), child); }, this.config.diarizationStartupMs ?? 180_000);
       this.startup = { resolve: value => { clearTimeout(timer); resolveReady(value); }, reject: error => { clearTimeout(timer); reject(error); } };
     });
     child.on('error', error => this.fail(error, child));
@@ -66,6 +66,7 @@ export class DiarizationEngine {
         if (line.length > 1000000) throw new Error('Diarization reply limit exceeded');
         const reply = JSON.parse(line);
         if (reply.ready && reply.speakers === 8) {
+          try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* priority is best effort */ }
           this.ready = true; this.metadata = reply; this.stats.ready_ms = this.now(); this.stats.down_since_ms = null;
           this.startup.resolve(reply); return;
         }

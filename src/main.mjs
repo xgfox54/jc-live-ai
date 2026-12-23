@@ -128,9 +128,12 @@ for (const kind of ['unhandledRejection', 'uncaughtException']) process.on(kind,
 try {
   await engine.start();
   await scheduler.vad?.start();
-  // Live speakers are optional: a diarizer that does not start is retried in the background and collection starts without it.
-  try { await scheduler.diarizer?.start(); }
-  catch (error) { process.stderr.write(JSON.stringify({ level: 'error', event: 'diarization.start_failed', error: error.message }) + '\n'); }
+  // Live speakers are optional, so the engine does not wait for the diarizer: collection can start at once and its first
+  // chunks have no live speaker until the diarizer is ready. A diarizer that does not start is retried in the background
+  // (src/diarization-engine.mjs). Waiting for it made the desktop come back 76 seconds after a restart on 2026-12-23.
+  scheduler.diarizer?.start().catch(error => {
+    process.stderr.write(JSON.stringify({ level: 'error', event: 'diarization.start_failed', error: error.message }) + '\n');
+  });
   scheduler.exclusive = false; scheduler.pump();
   if (!stopping) {
     service.server.listen(config.port ?? 4320, '127.0.0.1'); await once(service.server, 'listening');
@@ -140,7 +143,8 @@ try {
     if (!config.manualMode) { service.monitor.start(); service.discovery.start(); service.cloudSync.start(); service.retention.start(); service.opsAlerts.start(); }
     markExit('running');
     process.stdout.write(JSON.stringify({ event: 'service.ready', url: 'http://127.0.0.1:' + service.server.address().port,
-      engine: engine.metadata, diarization: scheduler.diarizer?.engine.metadata ?? null, manual: config.manualMode === true }) + '\n');
+      engine: engine.metadata, diarization: scheduler.diarizer ? scheduler.diarizer.engine.ready === true ? scheduler.diarizer.engine.metadata : 'starting' : null,
+      manual: config.manualMode === true }) + '\n');
   }
 } catch (error) {
   await stop('error', error.message); process.stderr.write(error.message + '\n'); process.exitCode = 1;
