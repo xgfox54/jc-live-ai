@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// JC-LIVE uses Wrangler OAuth in the OS keyring without changing inherited bridge tokens.
+// JC-LIVE uses the Wrangler OAuth login in the user profile without changing inherited bridge tokens.
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false' };
 for (const key of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_EMAIL']) delete env[key];
 // The account, D1 and VPC IDs stay out of the repository. cloudflare/wrangler.local.json (git-ignored) is

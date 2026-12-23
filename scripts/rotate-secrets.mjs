@@ -30,10 +30,21 @@ try {
   } catch (error) { db.exec('ROLLBACK'); throw error; }
 } finally { db.close(); }
 
-let cloudRotated = false;
+// --cloud also replaces the publication keys of every Cloudflare publication file (cloudSyncFile and cloudSyncFiles). The
+// desktop key is also the handoff key (data/handoff.json names the same file). The Worker keeps the old key until the new one
+// is registered, so the server is started only after that (SECURITY.md).
+const rotated = [];
 if (cloud) {
-  const file = resolve(config.cloudSyncFile ?? ''); if (!config.cloudSyncFile || !existsSync(file)) throw new Error('공개 웹사이트 전송 설정이 없습니다.');
-  write(file, { ...JSON.parse(readFileSync(file, 'utf8')), secret: hex() }); cloudRotated = true;
+  const files = [...new Set([config.cloudSyncFile, ...(config.cloudSyncFiles ?? [])].filter(Boolean).map(file => resolve(file)))];
+  if (!files.length || files.some(file => !existsSync(file))) throw new Error('공개 웹사이트 게시 설정 파일이 없습니다.');
+  for (const file of files) {
+    const value = JSON.parse(readFileSync(file, 'utf8'));
+    write(file, { ...value, secret: hex() });
+    rotated.push({ file, secret: value.publisher === 'laptop' ? 'JC_LAPTOP_SYNC_SECRET' : 'JC_SYNC_SECRET' });
+  }
 }
-console.log(JSON.stringify({ tokens: 'rotated', resealed_credentials: resealed, cloud_secret: cloudRotated ? 'rotated' : 'unchanged',
-  next: cloudRotated ? 'data/cloud-sync.secret의 새 전송키를 Vercel production 민감 변수 JC_SYNC_SECRET에 등록한 뒤 재배포하고 서버를 시작합니다.' : '서버를 시작하고 새 관리자 접근키로 로그인합니다.' }));
+const steps = rotated.map(item => item.secret === 'JC_SYNC_SECRET'
+  ? '데스크톱에서 node scripts/cloudflare-secrets.mjs를 실행해 Worker 비밀 JC_SYNC_SECRET을 갱신합니다.'
+  : item.file + '의 새 키를 node scripts/cloudflare-cli.mjs secret put JC_LAPTOP_SYNC_SECRET 입력창으로 등록합니다.');
+console.log(JSON.stringify({ tokens: 'rotated', resealed_credentials: resealed, cloud_secrets: rotated.map(item => item.secret),
+  next: [...steps, '서버를 시작하고 새 관리자 접근키로 로그인합니다.'].join(' ') }));

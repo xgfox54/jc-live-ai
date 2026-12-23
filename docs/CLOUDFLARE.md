@@ -14,7 +14,7 @@
 | Cloudflare Workers VPC | 지정된 데스크톱 조회 포트로 HTTP/SSE 중계. 실시간 내용 영속 저장 없음 |
 | Cloudflare D1 | 종료 회의록과 회의록 목록 저장 |
 
-도메인 구매 없이 workers.dev 주소 사용. JC-LIVE 전용 터널 신규 생성. 기존 Connect to Aside 브릿지의 Worker·임시 터널 재사용 없음. 외부에서 관리자 포트 4320으로 접근하는 경로 없음. Vercel과 Cloudflare가 사용할 수 있는 실시간 주소는 같은 Cloudflare 조회 경로이며, 허용 Origin은 두 공개 주소로 제한.
+도메인 구매 없이 workers.dev 주소 사용. JC-LIVE 전용 터널 신규 생성. 기존 Connect to Aside 브릿지의 Worker·임시 터널 재사용 없음. 외부에서 관리자 포트 4320으로 접근하는 경로 없음. 허용 Origin은 Cloudflare 공개 주소 1개(2026-12-23 기준. Vercel 주소는 프로젝트 삭제 뒤 제외).
 
 공개 화면과 완료 회의록은 이전했으나 Vercel의 팀 정지는 해제되지 않음. Vercel 화면에 새 실시간 주소를 반영하는 재배포도 미실시. 두 사이트를 모두 정상 운영하려면 Vercel 정지 해제 및 아래 빌드 설정 적용 필요.
 
@@ -35,16 +35,20 @@
 
 ## 보안 경계
 
-- 공개 자산은 기존 69개 허용 목록과 404 문서만 배포. 관리자 화면, 녹음, DB, 모델, 로컬 설정 및 키 제외.
+2026-12-23 갱신. 신고 방법, 비밀값 교체, 공개 범위 전체는 저장소 루트 SECURITY.md 기준.
+
+- 공개 자산은 빌드 허용 목록의 화면 파일과 404 문서만 배포. 관리자 화면, 녹음, DB, 모델, 로컬 설정 및 키 제외.
 - `/api/sync`는 별도 256비트 키 및 고정 게시자 ID 필요. 키는 로컬 제외 파일과 Worker secret으로만 관리.
 - 종료본 수신은 기존 공개 데이터 검증·내용 해시·리비전·요청 ID 재사용 검사 재사용. 진행 중인 회의록과 실시간 자료가 담긴 snapshot은 Cloudflare에서 거절.
 - 완료본에는 AI 후보정된 공개 문장만 포함. 관리용 원문과 후보정 이력은 업로드하지 않음.
 - D1은 바인딩된 매개변수 SQL과 원자적 조건부 생성·수정 사용. 외부에서 SQL, 저장 경로 또는 임의 URL 지정 불가.
-- 실시간 중계는 GET 및 제한된 OPTIONS, 4개 경로만 허용. 쿠키·Authorization 전달 차단, 리디렉션 거절. VPC 대상은 127.0.0.1:4321로 고정.
+- 실시간 중계는 GET 및 제한된 OPTIONS, 조회 경로 5개(snapshot, events, segments, schedule, status)만 허용. 쿠키·Authorization 전달 차단, 리디렉션 거절. 데스크톱 VPC 서비스와 랩탑 VPC 서비스 jc-live-laptop-readonly 모두 각 PC의 127.0.0.1:4321로 고정.
+- Worker 요청 제한 바인딩 API_LIMIT(분당 600회)·EVENTS_LIMIT(실시간 연결 분당 120회) 적용. 무료 일일 요청 한도 대비 사용량은 D1에 근사 집계하고 50%·80%에서 데스크톱 운영 알림.
+- 장애 전환·인계 경로(/api/failover, /api/handoff, /api/standby-health)는 Worker 비밀 JC_SYNC_SECRET·JC_LAPTOP_SECRET 키로만 사용. 랩탑 게시 키(JC_LAPTOP_SYNC_SECRET)로 보낸 문서는 D1 laptop/ 아래에만 저장.
 - CSP, HSTS, 클릭재킹 방지 및 콘텐츠 유형 보호 적용. 와일드카드 Origin·인라인 스크립트 허용 없음.
-- Wrangler 인증은 Windows 자격증명 저장소 사용. 상속된 기존 브릿지 토큰은 변경하지 않고 JC-LIVE CLI 프로세스에서만 제외.
-- 새 배포 도구 의존성의 undici를 7.30.1로 고정. 전체 의존성 audit 0건. 이 패키지는 공개 Worker 코드에 포함되지 않는 개발 도구 의존성임.
-- Tunnel 토큰은 `data/jc-live-tunnel.secret`에 저장하고 현재 Windows 사용자만 접근하도록 ACL 제한. 명령줄에는 토큰 대신 파일 경로만 전달.
+- Wrangler 인증은 데스크톱 사용자 프로필의 Wrangler OAuth 로그인 정보 사용. scripts/cloudflare-cli.mjs가 CLOUDFLARE_API_TOKEN·CLOUDFLARE_API_KEY·CLOUDFLARE_EMAIL 환경 변수를 JC-LIVE CLI 프로세스에서 제외. Cloudflare API 토큰은 사용하지 않음.
+- 배포 도구 의존성의 undici 7.30.1, semver 7.8.6, ws 8.23.4를 overrides로 고정. 공개 Worker 코드에 포함되지 않는 개발 도구 의존성임. cloudflare/package-lock.json도 배포 전 scripts/check-osv.mjs 조회 대상.
+- Tunnel 토큰은 데스크톱 `data/jc-live-tunnel.secret`, 랩탑 `data/standby/tunnel.secret`에 저장하고 현재 Windows 사용자만 접근하도록 ACL 제한. 명령줄에는 토큰 대신 파일 경로만 전달.
 
 ## 무료 사용량과 제약
 

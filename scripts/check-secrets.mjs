@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 // Blocks commits that add credential-looking strings or secret files. Install: node scripts/check-secrets.mjs --install
 const patterns = [/sk-[A-Za-z0-9_-]{20,}/, /AKIA[0-9A-Z]{16}/, /ghp_[A-Za-z0-9]{30,}/, /glpat-[A-Za-z0-9_-]{20}/, /xox[bpas]-[A-Za-z0-9-]{10,}/,
   /AIza[0-9A-Za-z_-]{35}/, /-----BEGIN [A-Z ]*PRIVATE KEY/, new RegExp('ctx7' + 'sk-'), /"(?:adminToken|viewerToken|secret|api_key)"\s*:\s*"[a-f0-9]{64}"/];
-const blockedFiles = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|.*\.secret|access\.secret|cloud-sync\.secret|config\.local\.json)$/;
+// Local deployment settings (cloudflare/wrangler.local*.json) and the laptop publication settings are refused as well.
+const blockedFiles = /(^|\/)(\.env(\..*)?|\.dev\.vars.*|.*\.pem|.*\.key|.*\.secret|access\.secret|cloud-sync\.secret|config\.local.*\.json|wrangler\.local.*\.json|laptop-cloud-sync\.json|handoff(-laptop)?\.json)$/;
 if (process.argv.includes('--install')) {
   const { writeFileSync, chmodSync } = await import('node:fs');
   writeFileSync('.git/hooks/pre-commit', '#!/bin/sh\nexec node scripts/check-secrets.mjs\n'); chmodSync('.git/hooks/pre-commit', 0o755);

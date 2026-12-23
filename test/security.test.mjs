@@ -71,6 +71,17 @@ test('secret rotation replaces tokens and re-encrypts stored proxy credentials',
     const stored = JSON.parse(check.prepare("SELECT document FROM ai_settings WHERE id='profile:x'").get().document).credential; check.close();
     assert.equal(openCredential(stored, stored.destination, next.adminToken), 'proxy-key');
     assert.throws(() => openCredential(stored, stored.destination, admin));
+    // --cloud replaces every Cloudflare publication key and names the Worker secret to update
+    const desktopSync = join(dir, 'cloudflare-sync.secret'); const laptopSync = join(dir, 'laptop-cloud-sync.json');
+    writeFileSync(desktopSync, JSON.stringify({ endpoint: 'https://jc-live.xgfox54.workers.dev/api/sync', secret: 'a'.repeat(64) }));
+    writeFileSync(laptopSync, JSON.stringify({ endpoint: 'https://jc-live.xgfox54.workers.dev/api/sync', secret: 'b'.repeat(64), publisher: 'laptop' }));
+    writeFileSync(config, JSON.stringify({ port: 9, tokenFile: tokens, database, cloudSyncFile: laptopSync, cloudSyncFiles: [desktopSync] }));
+    const cloud = JSON.parse((await promisify(execFile)(process.execPath, ['scripts/rotate-secrets.mjs', config, '--cloud'], { cwd: new URL('..', import.meta.url) })).stdout);
+    assert.deepEqual(cloud.cloud_secrets.sort(), ['JC_LAPTOP_SYNC_SECRET', 'JC_SYNC_SECRET']);
+    assert.match(cloud.next, /cloudflare-secrets\.mjs/); assert.doesNotMatch(cloud.next, /Vercel/);
+    const desktopNext = JSON.parse(readFileSync(desktopSync, 'utf8')); const laptopNext = JSON.parse(readFileSync(laptopSync, 'utf8'));
+    assert.match(desktopNext.secret, /^[a-f0-9]{64}$/); assert.notEqual(desktopNext.secret, 'a'.repeat(64));
+    assert.notEqual(laptopNext.secret, 'b'.repeat(64)); assert.equal(laptopNext.publisher, 'laptop');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('bounded log rotates once the size cap is reached and keeps one previous file', async () => {
