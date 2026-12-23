@@ -1,10 +1,10 @@
 # 실행 환경 준비
 
-## GitLab 배포 범위
+## GitHub 배포 범위
 
-현재 원본 배포는 GitHub(xgfox54/jc-live-ai). GitLab 원격(gitlab.aigov.go.kr)은 2026-10-24 이후 사용하지 않았고 2026-11-14 확인 때 저장소 주소가 응답하지 않음. 아래는 GitLab을 다시 쓸 때의 구성.
+원본 저장소는 GitHub xgfox54/jc-live-ai(공개). 소스·테스트·설정 예시·운영 안내 게시. GitHub Actions에서 시험과 의존성 취약점 조회 실행. 공개 화면·API는 Cloudflare Worker jc-live가 제공하고, 배포는 운영 PC에서 수동 실행([검증·운영 적용·복구 절차](DEPLOYMENT-RUNBOOK.md)).
 
-저장소에 소스·테스트·설정 예시·운영 안내 게시. GitLab CI에서 테스트와 보안 검사 수행, 소스 ZIP 생성 구성. GitLab Pages나 외부 실행 서버의 자동 배포 대상은 미설정.
+GitLab 원격(gitlab.aigov.go.kr)은 2026-10-24 이후 사용하지 않았고 2026-11-14 확인 때 응답하지 않음. .gitlab-ci.yml은 이력용으로만 보존.
 
 애플리케이션은 상시 실행 Node.js 서버·SQLite·음원 수집 프로세스·GPU 전사 워커 필요. 정적 웹 호스팅만으로 실행 불가.
 
@@ -24,9 +24,9 @@
 
 Windows 시작 스크립트는 `bin/node/node.exe` 우선 사용. 해당 파일이 없으면 PATH의 Node 사용. 지원 버전 미달 시 서비스 시작 차단. 테스트는 `bin/node/node.exe --test test/*.test.mjs`, 자동 방송 탐색·클라우드 동기화를 시작하지 않는 수동 실행은 `scripts/start-live.ps1 -Manual` 사용. 시스템 전체 Node 설치는 별도 관리.
 
-Vercel은 플랫폼이 Node 실행 버전을 제공함. 배포 후 실행 버전 확인 필요. 지원 버전 미달 시 API는 저장소에 접근하지 않고 503 응답. package.json의 engines 변경만으로 이미 실행 중인 로컬 서비스나 기존 배포에 패치가 적용되지는 않음.
+Cloudflare Worker는 운영 PC의 Node와 별개인 Workers 런타임에서 실행. package.json의 engines 변경만으로 이미 실행 중인 로컬 서비스에 패치가 적용되지는 않으므로 엔진 재시작 필요.
 
-워커를 새로 빌드하는 경우 Rust·Cargo, Visual Studio C++ 빌드 환경, Vulkan SDK, LLVM·Clang 및 Ninja 준비.
+워커를 새로 빌드하는 경우 Rust·Cargo, Visual Studio C++ 빌드 환경(CMake·Ninja 포함), LLVM·Clang 준비. Vulkan 워커는 Vulkan SDK 추가. 데스크톱의 2026-12-23 빌드는 C:\jcb\cuda13(CUDA 13.3 압축 해제본)과 빌드 폴더 C:\jcbc13c(데스크톱), C:\jcbc75d(랩탑 휴대용) 사용.
 
 CUDA 워커는 NVIDIA CUDA 13.3.1 재배포 압축파일(cuda_nvcc, cuda_crt, libnvvm, cuda_cudart, cccl, libcublas, cuda_profiler_api)을 한 폴더에 풀어 빌드. 설치 프로그램 불필요. 실행 폴더 bin/cuda/에 cudart64_13.dll, cublas64_13.dll, cublasLt64_13.dll 복사.
 
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-live.ps1
 
 이미 설정이 있으면 복사 생략. 프로젝트 루트에서 시작하며, config.local.json의 모델·실행 파일 경로 확인. service.ready 출력 후 http://127.0.0.1:4320/ 접속.
 
-관리자는 http://127.0.0.1:4320/admin 에서 data/access.secret의 adminToken 입력. 최초 실행 시 키 자동 생성. 키 파일·DB·녹음 파일을 GitLab 변수나 저장소에 복사하지 않음.
+관리자는 http://127.0.0.1:4320/admin 에서 data/access.secret의 adminToken 입력. 최초 실행 시 키 자동 생성. 키 파일·DB·녹음 파일을 GitHub 저장소·이슈·Actions 변수에 복사하지 않음.
 
 ## 운영 동작
 
@@ -89,20 +89,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-live.ps1
 
 | 스크립트 | 용도 |
 |---|---|
-| `scripts/check-osv.mjs` | 웹(npm)·워커(crates.io) 잠금 파일의 패키지를 OSV 취약점 DB에서 조회 |
+| `scripts/check-osv.mjs` | web·cloudflare(npm)와 전사 작업자(crates.io) 잠금 파일의 패키지를 OSV 취약점 DB에서 조회. 취약 버전이 있으면 종료 코드 1 |
 | `scripts/package-backup.mjs <준비 폴더> <이전 인계 폴더>` | Google Drive 인계용 백업 묶음(소스, git bundle, 비공개 상태, 목록) 생성 |
 | `scripts/web-licenses.mjs` | web/package-lock.json 기준 라이선스 고지를 licenses/web에 다시 생성 |
-| `scripts/verify-deployed-web.mjs [Vercel 주소]` | Vercel 배포본의 화면 파일과 응답 확인 |
+| `scripts/verify-cloudflare.mjs` | Cloudflare 운영 주소의 화면 파일, CORS, 조건부 요청, 실시간 연결 확인 |
 
-## GitLab 검사·배포본
+## GitHub 검사
 
-| 작업 | 결과 |
+| 항목 | 내용 |
 |---|---|
-| node_tests | 자동 테스트 및 JUnit 결과 |
-| SAST | GitLab 제공 소스 보안 검사 |
-| secret_detection | GitLab 제공 비밀정보 탐지 |
-| source_package | 커밋 기준 소스 ZIP 생성 |
+| Actions CI test | npm ci, build-web.mjs, 전체 시험. main push·풀 요청·매주 월요일 실행 |
+| Actions CI osv | scripts/check-osv.mjs로 잠금 파일 취약점 조회 |
+| 비밀 스캐닝·푸시 보호 | GitHub 저장소 설정에서 활성 |
+| Dependabot | 취약점 알림과 보안 수정 풀 요청 활성. 버전 갱신 풀 요청은 생성하지 않음 |
+| 비공개 취약점 신고 | 저장소 Security 탭에서 접수 |
 
-소스 압축파일은 CI 작업의 Artifacts에서 다운로드. 모델·바이너리·GPU 실제 시험은 해당 실행 환경에서 별도 확인. CI 통과만으로 실방송 인식 정확도나 운영 성능을 확인한 것으로 보지 않음.
-
-CI 템플릿 기준: [GitLab SAST](https://docs.gitlab.com/user/application_security/sast/), [비밀정보 탐지](https://docs.gitlab.com/user/application_security/secret_detection/pipeline/).
+소스 압축파일은 GitHub의 커밋·태그별 소스 내려받기 사용. 모델·실행 파일·GPU 실제 시험은 운영 PC에서 별도 확인. CI 통과만으로 실방송 인식 정확도나 운영 성능을 확인한 것으로 보지 않음.

@@ -94,7 +94,7 @@ node scripts/stop-live.mjs config.local.json
 
 위 운영 자료는 Git과 소스 압축파일에서 제외. 기존 StreamRecord의 DB·키와 공유하지 않음.
 
-## 검증·GitLab CI
+## 검증·GitHub CI
 
 ~~~powershell
 npm test
@@ -102,13 +102,13 @@ npm test
 
 2026-11-16 기준 자동 테스트 388개 중 387개 통과, 1개 건너뜀(네이티브 모델 로더). 실행 파일·모델이 없는 새 사본(추적 파일만 있는 상태)에서는 실제 디코더 시험 4개가 추가로 건너뜀(2026-11-18 확인, 388개 중 383개 통과). 2026-10-20에는 실제 FFmpeg·GPU로 합성 음성 58.93초와 공식 YouTube 다시보기 35.01초의 저장·전사·회의록 생성 및 정상 종료 확인. 새 생방송의 실제 시작 순간은 검증 시점에 방송이 없어 미확인. 자세한 내용은 [자동 등록·회의록 검증](docs/AUTOMATION.md), [이전 작업 정리](docs/archive/STATUS-2026-10-20.md), [기존 데스크톱 시험](docs/archive/TEST_RESULTS.md) 참조.
 
-원본 배포는 GitHub(xgfox54/jc-live-ai). GitHub에서는 CI를 실행하지 않음. 커밋 전 비밀정보 검사(pre-commit)와 로컬 자동 테스트로 확인. `.gitlab-ci.yml`(자동 테스트, SAST, 비밀정보 탐지, 소스 압축파일)은 GitLab 원격을 다시 쓸 때를 위해 보존. GitLab 원격(gitlab.aigov.go.kr)은 2026-10-24 이후 사용하지 않았고 2026-11-14 확인 때 저장소 주소가 응답하지 않음.
+원본 배포는 GitHub(xgfox54/jc-live-ai). GitHub Actions 작업 흐름 CI가 main push·풀 요청·매주 월요일에 자동 테스트와 의존성 취약점 조회(scripts/check-osv.mjs) 실행. 커밋 전 비밀정보 검사(pre-commit), GitHub 비밀 스캐닝·푸시 보호, Dependabot 보안 수정 함께 사용. 보안 기준은 [SECURITY.md](SECURITY.md), 운영 적용 절차는 [검증·운영 적용·복구 절차](docs/DEPLOYMENT-RUNBOOK.md) 참조. `.gitlab-ci.yml`은 이력용으로만 보존(GitLab 원격은 2026-10-24 이후 미사용).
 
 ## 적용 범위·출처
 
-Cloudflare 운영 주소: https://jc-live.xgfox54.workers.dev/ . 데스크톱 실시간 연결·완료 회의록 저장·Vercel 병행 설정과 실제 검증 결과는 [Cloudflare 운영 문서](docs/CLOUDFLARE.md) 참조.
+Cloudflare 운영 주소: https://jc-live.xgfox54.workers.dev/ . 데스크톱 실시간 연결·완료 회의록 저장 설정과 실제 검증 결과는 [Cloudflare 운영 문서](docs/CLOUDFLARE.md) 참조.
 
-수집·전사 서버는 로컬 루프백 주소에 바인딩. Vercel의 HTTPS 공개 화면에는 PC에서 공개 자료만 전송. 녹음·전사·관리자 기능은 PC 서버 실행 필요.
+수집·전사 서버는 로컬 루프백 주소에 바인딩. Cloudflare의 HTTPS 공개 화면에는 PC에서 공개 자료만 전송. 녹음·전사·관리자 기능은 PC 서버 실행 필요.
 
 전사문은 AI 초안이며 영상과 표시 시점이 다를 수 있음. 30초 영상 정밀 동기화, 사람이 검수한 정답 대비 정확도, 장시간 운영·다중 접속 성능은 현재 버전에서 미검증.
 

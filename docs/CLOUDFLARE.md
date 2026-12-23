@@ -735,6 +735,23 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 13:21~13:28 전환 훈련에서 공개 응답이 LAPTOP_LIVE 경로로 laptop 200을 반환했고, 데스크톱 복귀 후 desktop으로 돌아옴([랩탑 대기 운영](LAPTOP-STANDBY.md)). /api/standby-health는 키 없이 403, 데스크톱 키로 laptop ok 응답.
 - 직전 판 80cdb0ee는 LAPTOP_LIVE 대신 JC_LAPTOP_URL(중지한 임시 터널 주소)을 사용함. 이 판으로 롤백하면 랩탑 전환이 동작하지 않음. JC_LAPTOP_URL 변수는 keep_vars 때문에 남아 있으나 LAPTOP_LIVE가 있으면 쓰지 않음.
 
+## 2026-12-23 보안 문서 정리와 의존성 수정
+
+보안 문서를 GitHub·Cloudflare 기준으로 고치면서 scripts/check-osv.mjs의 조회 범위에 cloudflare/package-lock.json을 추가함. 조회 결과 취약 버전 4개 확인.
+
+| 패키지 | 위치 | 조치 |
+|---|---|---|
+| cross-spawn 7.0.6 | web의 @vercel/blob 하위 의존성 | overrides로 7.1.2 고정 |
+| semver 7.8.5, ws 8.21.0 | wrangler 하위 의존성(배포 도구) | overrides로 7.8.6, 8.23.4 고정 |
+| serde_json 1.0.145 | Rust 전사 작업자 | 1.0.157로 올리고 작업자 재빌드 |
+
+- 작업자 빌드: C:\jcb\cuda13(CUDA 13.3), 데스크톱 C:\jcbc13c(CUDA 89), 랩탑 C:\jcbc75d(-Portable, CUDA 75). 기존 실행 파일은 두 PC 모두 bin/cuda/jc-live-worker-serde145-20261223.exe로 보존.
+- 데스크톱 적용: 17:15 수집 세션 0개 확인 뒤 stop-live.mjs로 엔진 정지, 작업자 교체, start-cloudflare.ps1 -Mode Engine으로 재시작(엔진 17:16:09 시작). 11초 뒤 ready·transcription 정상, 화자분리 모델은 이후 정상 로드. 녹음 10초 구간을 새 작업자와 이전 작업자에 넣어 같은 문장 확인(추론 248ms, 232ms).
+- 랩탑 적용: state.json role desktop(대기) 확인 뒤 교체. GTX 1660 Ti에서 모델 로드와 10초 요청 3회 처리(약 1.3초) 확인. 랩탑 엔진은 대기 중이라 재시작 없음.
+- Worker 코드 변경 없음. Cloudflare 재배포 없음. 배포 시험(dry-run)으로 바뀐 wrangler 의존성 동작만 확인.
+- GitHub: 비공개 취약점 신고, Dependabot 취약점 알림·보안 수정 풀 요청 활성. Actions 작업 흐름 CI(시험, OSV 조회) 추가.
+- 롤백: 작업자는 보존한 이전 실행 파일을 bin/cuda/jc-live-worker.exe로 복사한 뒤 엔진 재시작. 의존성은 커밋 revert.
+
 ## 중지·복구·롤백
 
 - 조회 서버·터널만 중지: `./scripts/stop-cloudflare.ps1`. 기록·회의록·공급자 데이터 삭제 없음. 기록된 PID와 명령줄이 JC-LIVE용 프로세스인지 확인 후 종료.

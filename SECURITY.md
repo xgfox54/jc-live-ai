@@ -13,7 +13,7 @@
 
 | 구성 | 위치 | 외부 노출 |
 |---|---|---|
-| 소스 | GitHub xgfox54/jc-live-ai | 공개. GitHub Actions 작업 흐름 없음 |
+| 소스 | GitHub xgfox54/jc-live-ai | 공개. GitHub Actions 작업 흐름 CI(시험·의존성 조회, 읽기 권한만 사용) |
 | 공개 화면·API | Cloudflare Worker jc-live, D1 jc-live-archives | 공개 화면, 조회 API, 종료 회의록 |
 | 실시간 중계 | Cloudflare Tunnel jc-live-desktop·jc-live-laptop, Workers VPC 서비스 | Worker만 접근. 각 PC의 127.0.0.1:4321 조회 전용 포트로 고정 |
 | 전사 엔진·관리 | 데스크톱 127.0.0.1:4320 | 외부 경로 없음 |
@@ -35,7 +35,7 @@
 | 파일 처리 | 업로드 확장자·파일 서명·크기 검사, 서버 생성 파일 이름, 저장 경로 루트 검사 |
 | 데이터베이스 | 로컬 SQLite와 D1 모두 준비된 문장과 값 바인딩 |
 | 비밀 탐지 | 커밋 전 훅 scripts/check-secrets.mjs. GitHub 비밀 스캐닝과 푸시 보호 활성(2026-12-23 확인) |
-| 의존성 | 배포 전 scripts/check-osv.mjs로 web, Cloudflare 배포 도구, Rust 전사 작업자의 잠금 파일을 OSV에 조회. 취약 버전이 있으면 종료 코드 1. 수정 버전이 나온 하위 의존성은 package.json overrides로 고정. GitHub Dependabot 알림 미사용 |
+| 의존성 | scripts/check-osv.mjs로 web, Cloudflare 배포 도구, Rust 전사 작업자의 잠금 파일을 OSV에 조회(배포 전 수동 실행, GitHub Actions에서 push·매주 실행). 취약 버전이 있으면 종료 코드 1. 수정 버전이 나온 하위 의존성은 package.json overrides로 고정. GitHub Dependabot 취약점 알림과 보안 수정 풀 요청 활성(2026-12-23) |
 
 ## 공개 범위
 
