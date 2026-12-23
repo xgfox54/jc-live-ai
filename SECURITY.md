@@ -55,9 +55,9 @@
 | 게시자 ID | Worker 비밀 JC_PUBLISHER_ID | 게시자 변경 때만 cloudflare-secrets.mjs로 함께 등록 |
 | 랩탑 게시 키 | 랩탑 data/laptop-cloud-sync.json, Worker 비밀 JC_LAPTOP_SYNC_SECRET | 랩탑에서 rotate-secrets.mjs --cloud 실행 후 새 값을 데스크톱의 scripts/cloudflare-cli.mjs secret put JC_LAPTOP_SYNC_SECRET 입력창으로 등록 |
 | 랩탑 키 | 랩탑 data/standby/gateway.secret(게이트·인계 공용), Worker 비밀 JC_LAPTOP_SECRET | 랩탑 대기 작업 정지, 파일 삭제 후 게이트를 다시 시작해 새 키 생성, secret put JC_LAPTOP_SECRET으로 등록, 대기 작업 재개 |
-| 터널 토큰 | 데스크톱 data/jc-live-tunnel.secret, 랩탑 data/standby/tunnel.secret. 현재 사용자 전용 권한 | Cloudflare에서 해당 터널 토큰을 새로 발급해 파일 교체 후 cloudflared 재시작 |
+| 터널 토큰 | 데스크톱 data/jc-live-tunnel.secret, 랩탑 data/standby/tunnel.secret. 현재 사용자 전용 권한 | Cloudflare 대시보드 네트워크 > 터널 > 터널 이름(jc-live-desktop 또는 jc-live-laptop) > 개요 > 터널 상세 정보의 토큰 교체 실행. 새 토큰으로 파일 교체 후 cloudflared 재시작. cloudflared 재시작 중에는 해당 PC의 실시간 중계가 끊기므로 수집이 없을 때 진행 |
 | Cloudflare 배포 권한 | 데스크톱 사용자 프로필의 Wrangler OAuth 로그인 | node scripts/cloudflare-cli.mjs logout 후 login |
-| Cloudflare API 토큰 | 사용하지 않음. 랩탑 환경 변수의 토큰은 2026-12-23 삭제 | 남은 토큰은 Cloudflare 대시보드에서 폐기 |
+| Cloudflare API 토큰 | JC-LIVE 배포에는 사용하지 않음(cloudflare-cli.mjs가 환경 변수의 토큰을 제외). 랩탑 환경 변수의 토큰은 2026-12-23 삭제 | 노출이 의심되면 대시보드 사용자 설정 > API 자격 증명 > API 토큰에서 해당 토큰의 롤 또는 삭제 실행 |
 
 키 노출이 의심되면 해당 키를 교체하고 Worker 비밀을 갱신한 뒤 엔진·게이트를 다시 시작. 이전 키로 보낸 요청이 403을 받는지 확인.
 
