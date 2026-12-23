@@ -26,7 +26,7 @@ __pycache__/
 /cloudflare/node_modules/
 /cloudflare/.dev.vars*
 /cloudflare/wrangler.json
-/cloudflare/wrangler.local.json
+/cloudflare/wrangler.local*.json
 /scripts/standby/*.exe
 /scripts/autostart/*.exe
 /scripts/backup/*.exe

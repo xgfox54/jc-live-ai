@@ -79,14 +79,14 @@ export class OpsAlerts {
       const backup = this.backup();
       const age = backup?.finished_ms ? now - backup.finished_ms : Infinity;
       if (!backup?.ok || age > 30 * HOUR)
-        add('backup', 'warning', backup?.ok === false ? 'DB 백업이 실패했습니다: ' + String(backup.error ?? '').slice(0, 120)
+        add('backup', 'warning', backup?.ok === false ? 'DB 백업이 실패했습니다(' + String(backup.error ?? '').slice(0, 120) + ').'
           : backup ? 'DB 백업이 ' + Math.floor(age / HOUR) + '시간 동안 성공하지 않았습니다.' : 'DB 백업 기록이 없습니다. 예약 백업을 확인해 주세요.');
     }
     try {
       const disk = statfsSync(dirname(resolve(this.config.database ?? 'data/live.sqlite')));
       const free = disk.bavail * disk.bsize;
       if (free < 20 * 2 ** 30) add('disk', free < 5 * 2 ** 30 ? 'critical' : 'warning',
-        '데이터 디스크 여유 공간이 ' + Math.floor(free / 2 ** 30) + 'GB입니다. 녹음 저장이 멈출 수 있습니다.', { value: Math.floor(free / 2 ** 30) });
+        '데이터 디스크 여유 공간이 ' + Math.floor(free / 2 ** 30) + 'GB입니다. 디스크가 가득 차면 녹음 저장과 전사가 멈춥니다.', { value: Math.floor(free / 2 ** 30) });
     } catch { /* statfs is not available for this path */ }
     return { checked_ms: now, collecting, alerts, ...(admin ? { remote: this.remote, diarization: speaker } : {}) };
   }

@@ -115,7 +115,7 @@ if ($Watchdog) {
   if ($taskLimited -and -not $DryRun) {
     $taskLast = $taskNotified['watchdog_limit']
     if (-not $taskLast -or $taskNow - [int64]$taskLast.at -ge 3600000) {
-      Show-JcNotice 'JC-LIVE 긴급' ('엔진이 1시간에 3번 멈춰 더 다시 시작하지 않습니다. 랩탑이 처리를 맡습니다. 사유: ' + $taskReason)
+      Show-JcNotice 'JC-LIVE 긴급' ('엔진이 1시간에 3번 멈춰 더는 다시 시작하지 않습니다. 랩탑이 처리를 맡습니다(' + $taskReason + ').')
       $taskNotified['watchdog_limit'] = @{ at = $taskNow; level = 'critical'; value = 0 }
     }
   }
@@ -129,7 +129,7 @@ if ($Watchdog) {
     for ($i = 0; $i -lt 30 -and (Get-NetTCPConnection -State Listen -LocalPort 4321 -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
     $taskRecent = @($taskRecent + $taskNow); $taskSilent = 0; $taskEngine = @()
     Add-Content -LiteralPath (Join-Path $taskRoot 'data/watchdog.log') -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' restart: ' + $taskReason)
-    Show-JcNotice 'JC-LIVE 엔진 재시작' ('감시 작업이 엔진을 다시 시작합니다. 사유: ' + $taskReason)
+    Show-JcNotice 'JC-LIVE 엔진 재시작' ('감시 작업이 엔진을 다시 시작합니다(' + $taskReason + ').')
     $taskStartEngine = $true
   }
   Write-JcAtomicFile $taskStatePath (@{ restarts = $taskRecent; silent = $taskSilent; notified = $taskNotified } | ConvertTo-Json -Compress -Depth 4)

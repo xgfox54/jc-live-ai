@@ -70,13 +70,13 @@
 | 단계 | 명령·설정 |
 |---|---|
 | 게이트 키 생성 | `node scripts/standby/live-gateway.mjs config.local.json` 최초 실행 때 `data/standby/gateway.secret` 생성. 같은 값을 Worker 비밀 `JC_LAPTOP_SECRET`으로 등록 |
-| 환경 변수 | 랩탑 사용자 환경에 `CLOUDFLARE_ACCOUNT_ID`, Workers 스크립트 편집 권한의 `CLOUDFLARE_API_TOKEN` 설정. 터널 주소 갱신에만 사용 |
+| 터널 자격증명 | 이름 있는 터널 jc-live-laptop의 토큰을 `data/standby/tunnel.secret`(현재 사용자 전용 권한)에 저장. 2026-12-23 전에는 사용자 환경 변수의 Cloudflare API 토큰으로 임시 터널 주소를 갱신했고, 이 변수는 같은 날 삭제 |
 | 실행기 컴파일 | `csc.exe /nologo /target:winexe /out:scripts\standby\StandbyLauncher.exe scripts\standby\StandbyLauncher.cs`(.NET Framework 4 컴파일러, 실행 파일은 git 제외) |
 | 예약 작업 | 이름 `JC-LIVE Laptop Standby`, 1분 간격, `StandbyLauncher.exe` 실행. 실행기가 `ensure-standby.ps1`을 창 없이 실행 |
-| 유지 대상 | `ensure-standby.ps1`이 게이트, 대기 제어기, cloudflared 임시 터널(127.0.0.1:4321)을 확인해 없으면 시작. 새 터널 주소가 나오면 `update-tunnel-binding.mjs`로 `JC_LAPTOP_URL` 갱신 |
+| 유지 대상 | `ensure-standby.ps1`이 게이트, 대기 제어기, 이름 있는 터널(cloudflared `--token-file`)을 확인해 없으면 시작. Worker는 VPC 서비스(바인딩 LAPTOP_LIVE)로 랩탑 127.0.0.1:4321에 연결 |
 | 상태·기록 | `data/standby/`(임대 파일, 키, 프로세스·엔진·터널 기록) |
 
-랩탑에서 실제 실행 중인 대기 스크립트는 2026-11-11 랩탑 작업 폴더의 원본. 저장소 판은 같은 동작을 저장소 경로 기준으로 정리하고, 11-11 세션 1건을 숨기던 고정 필터를 뺀 판. 저장소 판으로 바꿔 실행한 시험은 미실시.
+2026-12-23부터 랩탑은 엔진 폴더의 저장소 판 대기 스크립트를 실행(아래 2026-12-23 항목). 그 전에는 2026-11-11 랩탑 작업 폴더의 원본을 실행했음.
 
 ## 확인 방법
 
@@ -152,7 +152,7 @@
 - 복구 회의록 보호와 목록 추가는 2026-11-11 회의 1건(`RESTORED_MINUTES_ID`)에만 적용. 합친 데스크탑 기록(`MERGED_MINUTES_ID`, 세션 3개 이상)이 게시된 뒤에는 목록 추가와 복구 회의록 읽기를 생략.
 - 11-11 2차 본회의: 2026-11-13 데스크탑 기록 `a6713355`(941구간)에 랩탑 복구본 `1c7625ca`의 전원 중단 이후 605문장을 합쳐 공개 목록 1건으로 정리. 랩탑 복구본은 개별 주소로 보존. 상세는 [Cloudflare 운영 문서](CLOUDFLARE.md)의 2026-11-13 회의록 합치기.
 - 데스크탑 자동 실행은 로그인 뒤 시작(2026-11-13 등록, [Cloudflare 운영 문서](CLOUDFLARE.md)의 데스크탑 자동 실행). 재부팅 뒤 로그인 전까지는 랩탑 대기에 의존.
-- 임시 터널(trycloudflare) 주소는 재시작마다 바뀌며 가용성 보장 없음.
+- 임시 터널(trycloudflare) 주소는 재시작마다 바뀌며 가용성 보장 없음. 2026-12-23 이름 있는 터널로 전환.
 
 ## 롤백
 
@@ -217,7 +217,7 @@ scripts/build-worker.ps1 -Backend cuda -Portable -CudaArchitectures 75 -VisualSt
 |---|---|
 | 종료 사유 기록 | `src/main.mjs`가 `data/engine-exit.json`에 running, manual(관리자 중지·SIGINT·SIGTERM), error(처리되지 않은 오류·시작 실패) 기록 |
 | 감시 작업 | 예약 작업 `JC-LIVE Desktop Watchdog`, 2분마다 `AutostartLauncher.exe watchdog` 실행. `scripts/start-cloudflare.ps1 -Watchdog` |
-| 다시 시작 조건 | 엔진 프로세스가 없고 마지막 기록이 manual이 아님, 또는 127.0.0.1:4320이 두 번 연속 15초 안에 응답하지 않음 |
+| 다시 시작 조건 | 엔진 프로세스가 없고 마지막 기록이 manual이 아님, 또는 `/health/ready`가 두 번 연속 준비 안 됨(2026-12-23 변경. 그 전에는 4320 첫 화면 응답만 확인) |
 | 제한 | 1시간에 3번까지. 넘으면 랩탑이 계속 처리. 기록은 `data/watchdog.log`, `data/watchdog.json` |
 | 등록 | `scripts/autostart/register-autostart.ps1`(로그인 작업과 감시 작업 함께 등록) |
 
@@ -237,3 +237,36 @@ scripts/build-worker.ps1 -Backend cuda -Portable -CudaArchitectures 75 -VisualSt
 - 의회 HLS 회의는 문장만 공유하므로 랩탑은 실시간 지점부터 수집. YouTube 회의는 공유 위치 10초 앞부터 이어받음.
 - 데스크탑 소스를 바꾸면 랩탑에 같은 판을 다시 반영해야 함. 반영 방법은 위 소스 항목과 같음.
 
+## 2026-12-23 랩탑 이름 있는 터널 전환과 판정 수정
+
+| 항목 | 변경 전 | 변경 후 |
+|---|---|---|
+| 대기 스크립트 | 11-11 작업 폴더 원본(저장소 시험 대상 아님) | 엔진 폴더 scripts/standby(저장소 판) |
+| 예약 작업 실행기 | work\standby-launcher.exe | 엔진 폴더 scripts\standby\StandbyLauncher.exe |
+| Worker와 랩탑 사이 경로 | trycloudflare 임시 터널. 11-17~12-22에 33번 새 주소 | 이름 있는 터널 jc-live-laptop과 VPC 서비스 jc-live-laptop-readonly(바인딩 LAPTOP_LIVE) |
+| 랩탑의 Cloudflare API 토큰 | 사용자 환경 변수 CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID | 삭제. 토큰 자체의 Cloudflare 계정 폐기는 미실시 |
+| 임대 파일 | work\standby-state.json, 바로 덮어쓰기 | data\standby\state.json, 임시 파일에 쓴 뒤 이름 바꾸기 |
+| 활성 중 판정 | 확인 결과 불명 1회에 임대 종료 | 데스크탑 응답(true)을 확인할 때만 종료. 불명이면 계속 처리 |
+| 응답이 새것인지 확인 | Worker와 랩탑 시계 차이 20초 이내 | 요청마다 보낸 nonce를 Worker가 되돌려 보냄(구 Worker는 시계 비교) |
+| 랩탑 경로 점검 | 없음 | /api/failover의 laptop_path. 3회 연속 unreachable이면 터널 다시 연결. 데스크탑 운영 알림 standby_path |
+| 엔진의 임대 확인 | 1회 실패로 수집 중지 | 2초 간격 2회 연속 실패일 때 중지 |
+| 게이트 | 키 길이만 비교 | 키 형식 검사 후 비교. /api/standby/ping 추가 |
+| 실행 기록 | 재시작 때 덮어씀 | data\standby\logs에 이전 기록 보관(최신 60개) |
+
+- 터널과 VPC 서비스는 데스크탑 Wrangler(OAuth)로 만들었고, 터널 토큰은 랩탑에서 만든 공개키로 암호화해 전달함. 평문 토큰은 출력하거나 파일로 보내지 않음.
+- 변경 전 파일은 랩탑 jc-live-source\engine-src-before-20261223.zip(교체·삭제한 파일 30개와 설정)과 config.local.before-20261223.json에 보관. 11-11 작업 폴더의 이전 스크립트와 키 파일은 그대로 두었고 실행하지 않음.
+- 랩탑 Node 24.22.1에서 관련 시험 57개 통과.
+
+### 전환 훈련 (2026-12-23, 수집 중인 채널 없음)
+
+| 시각 | 결과 |
+|---|---|
+| 13:21:32 | 데스크탑 엔진 관리자 중지 |
+| 13:21:44 | 랩탑 첫 무응답 확인(role waiting) |
+| 13:22:47 | 랩탑 임대 시작(중지 후 75초) |
+| 약 13:23:56 | 공개 응답 200, 처리 기기 laptop(중지 후 약 144초). 그 전에는 503 |
+| 13:27:07 | 데스크탑 엔진 다시 시작 |
+| 13:28:23 | 처리 기기 desktop(76초). 랩탑 임대 종료, 랩탑 엔진 0개 |
+
+- 복귀가 76초 걸린 이유는 데스크탑 엔진이 화자분리 기동(제한 60초)을 기다렸기 때문. 엔진이 화자분리를 기다리지 않도록 고친 뒤 13:33 재시작에서 엔진 준비 9.1초.
+- 전환 중 실제 회의 수집과 랩탑 처리 중 Worker 응답 불명 상황은 이번 훈련에서 확인하지 않음.

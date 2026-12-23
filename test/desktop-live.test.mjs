@@ -9,9 +9,9 @@ import { request } from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 const origin = 'https://fixture.vercel.app';
-async function fixture(t, scheduler = { states: () => [] }) {
+async function fixture(t, scheduler = { states: () => [] }, extra = {}) {
   const store = new Store(':memory:');
-  const config = { desktopLive: { enabled: true, port: 0, publicOrigin: 'https://live.example.org', allowedOrigins: [origin] } };
+  const config = { desktopLive: { enabled: true, port: 0, publicOrigin: 'https://live.example.org', allowedOrigins: [origin] }, ...extra };
   const gateway = createDesktopLive({ store, scheduler, config });
   await gateway.start(); const base = 'http://127.0.0.1:' + gateway.server.address().port;
   t.after(async () => { await gateway.close(); assert.equal(store.listenerCount('event'), 0); store.close(); });
@@ -52,6 +52,24 @@ test('desktop listener exposes only approved read routes and exact CORS origins'
   assert.equal(preflight.headers.get('access-control-allow-credentials'), null);
   assert.equal((await f.get('/api/viewer/events', { method: 'OPTIONS', headers: {
     'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization' } })).status, 403);
+});
+
+test('one viewer address holds a bounded number of event streams and each stream ends after its lifetime', async t => {
+  // Given a cap of two streams for one address and a 300 ms lifetime
+  const f = await fixture(t, { states: () => [] }, { desktopLiveStreamsPerClient: 2, desktopLiveStreamMs: 300 });
+  const client = { 'X-JC-Client': 'a'.repeat(16) };
+  const open = () => f.get('/api/viewer/events', { headers: client });
+  const first = await open(); const second = await open();
+  assert.equal(first.status, 200); assert.equal(second.status, 200);
+  // When the same address opens a third, it is refused while another address still gets one
+  const third = await open();
+  assert.equal(third.status, 429); assert.equal(third.headers.get('retry-after'), '30'); await third.body?.cancel();
+  const other = await f.get('/api/viewer/events', { headers: { 'X-JC-Client': 'b'.repeat(16) } });
+  assert.equal(other.status, 200);
+  // Then the streams end after their lifetime and the address can open new ones
+  for (const response of [first, second, other]) { const reader = response.body.getReader(); while (!(await reader.read()).done); }
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const again = await open(); assert.equal(again.status, 200); await again.body.cancel();
 });
 
 test('desktop reports the transcription engine as running only while its worker accepts audio', async t => {

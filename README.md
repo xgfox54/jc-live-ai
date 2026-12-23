@@ -88,6 +88,8 @@ node scripts/stop-live.mjs config.local.json
 | data/engine.log | 전사 엔진 로그 |
 | data/recordings/ | 원음 저장 |
 | data/minutes/ | 방송별 회의록 Markdown·JSON |
+| data/backups/ | 매일 04:30 DB 백업(최신 14개). 다른 디스크 사본과 녹음 복사는 [운영 알림·감시·백업](docs/OPERATIONS-ALERTS.md) 참조 |
+| data/alerts.log | 감시 작업이 표시한 운영 알림 기록 |
 | config.local.json | PC별 경로와 실행 설정 |
 
 위 운영 자료는 Git과 소스 압축파일에서 제외. 기존 StreamRecord의 DB·키와 공유하지 않음.

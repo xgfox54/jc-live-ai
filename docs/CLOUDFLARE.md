@@ -711,6 +711,26 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 확인: `verify-cloudflare.mjs` 86개 항목 통과(Vercel 접속 확인 1개 삭제). 이전 Vercel 주소를 Origin으로 보낸 요청은 403, 사이트 주소는 200.
 - 롤백: 커밋 revert, 설정 백업 복원, 휴지통에서 전송키 복원 후 엔진 재시작과 Worker 재배포. 삭제한 Vercel 프로젝트와 Blob 저장소는 복구 불가.
 
+## 2026-12-23 요청 제한·사용량 집계·랩탑 전용 VPC 경로
+
+공개 /api/* 요청에 제한이 없었고, 장애 전환 판정(/api/failover)·인계·게시도 같은 무료 일일 한도(10만 회)를 썼음. 11-25에는 한도 초과 이력이 있음. 랩탑 경로는 trycloudflare 임시 터널이라 11-17~12-22에 33번 새 주소가 생겼고, 바뀐 주소를 Worker 설정에 반영하려고 랩탑에 Worker 설정 변경 권한이 있는 API 토큰을 두었음.
+
+| 항목 | 내용 |
+|---|---|
+| Worker 판 | a5112a6e-87c3-44e5-9c13-91cb86517bb7. 같은 날 931b8115-07f1-4dc7-82af-e41098b478df를 먼저 배포한 뒤 요청 제한 값을 600·120으로 바꿔 다시 배포. 직전 판 80cdb0ee-7b22-4825-a1a4-97531548e908 |
+| 바인딩 LAPTOP_LIVE | VPC 서비스 jc-live-laptop-readonly. 이름 있는 터널 jc-live-laptop을 거쳐 랩탑 127.0.0.1:4321(대기 게이트)로 연결. ID는 wrangler.local.json에만 기록 |
+| 바인딩 API_LIMIT | 공개 조회 요청. 접속 주소·Cloudflare 위치별 분당 600회 |
+| 바인딩 EVENTS_LIMIT | 실시간 이벤트 연결. 접속 주소·Cloudflare 위치별 분당 120회 |
+| 제한 초과 응답 | 429와 Retry-After 10. /api/sync는 제한 대상 아님. /api/failover·/api/handoff·/api/standby-health는 각 키로 인증하고 제한 전에 처리 |
+| 사용량 집계 | D1 worker_usage 표에 UTC 날짜별 요청 수를 더함(cloudflare/usage.mjs). 근사값이며 실제보다 적을 수 있음. 데스크톱 운영 알림이 50%·80%에서 표시([운영 알림](OPERATIONS-ALERTS.md)) |
+| /api/standby-health | 새 경로. 데스크톱 게시 키(X-JC-Desktop-Key) 필요. 랩탑 게이트 도달 여부와 오늘 사용량 응답 |
+| /api/failover 응답 | 랩탑이 보낸 nonce와 laptop_path(ok, legacy, unreachable, unconfigured) 추가 |
+| 데스크톱 조회 포트(4321) | 같은 접속 주소의 실시간 연결 100개까지. 연결마다 30분 후 종료하고 화면이 다시 연결. Worker는 접속 주소의 SHA-256 앞 16자리를 X-JC-Client로 전달하고 주소 원문은 전달하지 않음 |
+
+- 차단된 요청도 Worker 호출로 계산되므로 요청 제한이 일일 한도 소진 자체를 막지는 못함. 반복 요청 오류나 스크립트가 데스크톱 연결 칸과 처리 시간을 차지하는 것을 막는 용도.
+- 13:21~13:28 전환 훈련에서 공개 응답이 LAPTOP_LIVE 경로로 laptop 200을 반환했고, 데스크톱 복귀 후 desktop으로 돌아옴([랩탑 대기 운영](LAPTOP-STANDBY.md)). /api/standby-health는 키 없이 403, 데스크톱 키로 laptop ok 응답.
+- 직전 판 80cdb0ee는 LAPTOP_LIVE 대신 JC_LAPTOP_URL(중지한 임시 터널 주소)을 사용함. 이 판으로 롤백하면 랩탑 전환이 동작하지 않음. JC_LAPTOP_URL 변수는 keep_vars 때문에 남아 있으나 LAPTOP_LIVE가 있으면 쓰지 않음.
+
 ## 중지·복구·롤백
 
 - 조회 서버·터널만 중지: `./scripts/stop-cloudflare.ps1`. 기록·회의록·공급자 데이터 삭제 없음. 기록된 PID와 명령줄이 JC-LIVE용 프로세스인지 확인 후 종료.

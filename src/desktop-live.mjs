@@ -20,11 +20,12 @@ export function createDesktopLive(context) {
   const viewer = createViewer({ ...context, cloudSync: null, config: { ...context.config, maxClients: 350, snapshotCacheMs: 1000, historyCacheMs: 10000, pushDeliveryHealth: true } });
   const routes = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/status']);
   let windowStart = 0; let requests = 0;
-  // Event streams per viewer address (the Worker sends a short hash, cloudflare/live-proxy.mjs). Up to 40 from one address, so
+  // Event streams per viewer address (the Worker sends a short hash, cloudflare/live-proxy.mjs). Up to 100 from one address, so
   // an office behind one address still fits, and 350 slots in all (maxClients). A stream ends after 30 minutes and the page
   // opens a new one, so a slot taken and then left idle comes back. Before 2026-12-23 350 open requests filled every slot.
   const streamsByClient = new Map();
-  const STREAMS_PER_CLIENT = 40; const STREAM_LIFETIME_MS = 30 * 60_000;
+  const STREAMS_PER_CLIENT = context.config.desktopLiveStreamsPerClient ?? 100;
+  const STREAM_LIFETIME_MS = context.config.desktopLiveStreamMs ?? 30 * 60_000;
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
