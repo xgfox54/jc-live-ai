@@ -34,6 +34,7 @@ import { importAudio } from './import-audio.mjs';
 import { CaptureRecording } from './capture-recording.mjs';
 import { ModelManager } from './model-manager.mjs';
 import { Retention } from './retention.mjs';
+import { OpsAlerts } from './ops-alerts.mjs';
 import { committees, CHANNEL_IDS } from '../public/committees.mjs';
 import { namedCommitteeStream } from './committees.mjs';
 import { HttpError, identifier, integer, text, sourcePage, videoId, body, jsonBody } from './validate.mjs';
@@ -77,6 +78,8 @@ export function createService(context) {
   correctionAI.peopleDirectory = speakerDirectory;
   const liveCorrection = new LiveCorrection({ store, registry, ai: correctionAI, speakers: speakerDirectory });
   scheduler.metrics.live_correction = liveCorrection.metrics;
+  const collecting = () => scheduler.states().some(state => ['running', 'draining', 'degraded', 'reconnecting'].includes(state.state));
+  if (!config.manualMode) liveCorrection.startRecheck({ busy: collecting });
   const review = new ReviewService({ store, registry, correctionAI });
   correctionAI.startWaitingSummary = () => review.auto(true);
   review.wakeFinal();
@@ -91,6 +94,7 @@ export function createService(context) {
   const captureRecording = new CaptureRecording(context);
   const modelManager = new ModelManager(correctionAI);
   const retention = new Retention({ store, registry, config });
+  const opsAlerts = new OpsAlerts({ scheduler, store, registry, correctionAI, config, handoff });
   const states = () => [...new Map([...store.states(), ...scheduler.states()].map(item => [item.stream_id, item])).values()];
   const visibleStream = ({ approval_note, prompt, ...stream }) => stream;
   const server = createServer(async (req, res) => {
@@ -115,9 +119,16 @@ export function createService(context) {
         res.end(await readFile(file)); return;
       }
       if (url.pathname === '/health/live') { json(res, { live: true }); return; }
+      // Ready means a capture can start: the transcription worker answers and the service accepts audio. Live speakers are
+      // reported beside it; a diarizer that is starting again does not make the engine unready (src/diarization-engine.mjs).
       if (url.pathname === '/health/ready') {
-        const ready = scheduler.engine.ready && scheduler.accepting && (!scheduler.diarizer || scheduler.diarizer.engine.ready);
-        json(res, { ready }, ready ? 200 : 503); return;
+        const ready = scheduler.engine.ready === true && scheduler.accepting === true;
+        json(res, { ready, transcription: scheduler.engine.ready === true, accepting: scheduler.accepting === true,
+          diarization: scheduler.diarizer ? scheduler.diarizer.engine.ready === true : null }, ready ? 200 : 503); return;
+      }
+      // Read by the desktop watchdog for Windows notifications; messages and counts only (docs/OPERATIONS-ALERTS.md).
+      if (url.pathname === '/health/alerts' && req.method === 'GET') {
+        security.checkOrigin(req); json(res, opsAlerts.view()); return;
       }
       security.authorize(req, true);
       if (req.method === 'POST') res.once('finish', () => process.stderr.write(JSON.stringify({ level: 'info', event: 'admin.action',
@@ -157,6 +168,7 @@ export function createService(context) {
       if (ids.length > CHANNEL_IDS.length) throw new HttpError(400, 'Invalid channels');
       if (req.method === 'GET') {
         switch (url.pathname) {
+          case '/api/admin/alerts': json(res, opsAlerts.view({ admin: true })); return;
           case '/api/admin/streams': json(res, { streams: store.streams(), states: states(), monitoring: monitor.states() }); return;
           case '/api/admin/settings': json(res, settingsView(config)); return;
           case '/api/admin/discovery': json(res, { ...discovery.view(), minutes_error: minutes.error ?? null, cloud_sync: cloudSync.view(), schedule: schedule.adminView(), retention: retention.view() }); return;
@@ -271,8 +283,9 @@ export function createService(context) {
     }
   });
   server.maxConnections = 400; server.requestTimeout = 15_000; server.headersTimeout = 10_000;
-  return { server, feed, viewerFeed: viewer.feed, desktopLive, monitor, discovery, schedule, registry, minutes, cloudSync, correctionAI, liveCorrection, speakerDirectory, review, finalSpeakers, videoAlignment, audioReview, modelManager, retention, async close() {
+  return { server, feed, viewerFeed: viewer.feed, desktopLive, monitor, discovery, schedule, registry, minutes, cloudSync, correctionAI, liveCorrection, speakerDirectory, review, finalSpeakers, videoAlignment, audioReview, modelManager, retention, opsAlerts, async close() {
     await desktopLive?.close();
+    opsAlerts.close();
     await retention.close(); await faceLive.close(); await finalSpeakers.close(); await replayRecovery.close(); await videoAlignment.close(); await review.close(); await audioReview.close(); await modelManager.close();
     await discovery.close(); await monitor.close(); await handoff.close(); await correctionAI.close(); await cloudSync.close(); minutes.close();
     feed.close(); viewer.feed.close(); server.closeAllConnections();

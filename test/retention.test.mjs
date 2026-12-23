@@ -42,11 +42,14 @@ test('data past the 21-day retention is removed; minutes inputs, recent and coll
   const state = (id, updated) => store.db.prepare('INSERT INTO review_state VALUES(?,?)').run(id, JSON.stringify({ updated_ms: updated }));
   state('final-speakers-history:' + old.id + ':1', ago(25)); state('final-speakers-history:' + recent.id + ':1', ago(1));
   state('speaker-acoustics:' + old.id, ago(25)); state('speaker-acoustics:' + recent.id, ago(1)); state('final-speakers:' + old.id, ago(25));
+  // Manual backups and other files stay at any age; of the scheduled daily backups the newest 14 stay.
   mkdirSync(join(config.backupDirectory, 'before-repair'), { recursive: true });
-  for (const [name, days] of [['old-1.sqlite', 25], ['old-2.sqlite', 24], ['newest.sqlite', 23]]) {
+  for (const [name, days] of [['old-1.sqlite', 25], ['live-20261216-before-quiet-recheck.sqlite', 24], ['settings-before.json', 23]]) {
     writeFileSync(join(config.backupDirectory, name), 'backup'); utimesSync(join(config.backupDirectory, name), ago(days) / 1000, ago(days) / 1000);
   }
   utimesSync(join(config.backupDirectory, 'before-repair'), ago(30) / 1000, ago(30) / 1000);
+  const scheduled = Array.from({ length: 16 }, (_, day) => 'live-' + new Date(ago(day + 1)).toISOString().replace(/[:.]/g, '-') + '.sqlite');
+  for (const name of scheduled) writeFileSync(join(config.backupDirectory, name), 'backup');
   // When the daily run passes
   const result = await new Retention({ store, registry, config, now: () => now }).run();
   // Then only the expired data is gone
@@ -57,9 +60,10 @@ test('data past the 21-day retention is removed; minutes inputs, recent and coll
     ['final-speakers-history:' + recent.id, 'final-speakers:' + old.id, 'speaker-acoustics:' + recent.id].sort());
   assert.equal(existsSync(join(config.recordings, 'ch1', 'old')), false);
   assert.equal(existsSync(join(config.recordings, 'ch2', 'recent')), true); assert.equal(existsSync(join(config.recordings, 'ch3', 'collecting')), true);
-  assert.equal(existsSync(join(config.backupDirectory, 'newest.sqlite')), true);
-  assert.equal(existsSync(join(config.backupDirectory, 'old-1.sqlite')) || existsSync(join(config.backupDirectory, 'before-repair')), false);
+  for (const name of ['old-1.sqlite', 'live-20261216-before-quiet-recheck.sqlite', 'settings-before.json', 'before-repair'])
+    assert.equal(existsSync(join(config.backupDirectory, name)), true, name);
+  assert.deepEqual(scheduled.map(name => existsSync(join(config.backupDirectory, name))), [...Array(14).fill(true), false, false]);
   assert.equal(registry.get(old.id).phase, 'ended'); assert.equal(registry.get(recent.id).phase, 'live');
   assert.equal(store.segments({ stream: 'ch1' }).items.length, 2);
-  assert.deepEqual([result.events, result.candidates, result.review_history, result.voice_features, result.recordings, result.backups, result.phases], [1, 2, 1, 1, 1, 3, 1]);
+  assert.deepEqual([result.events, result.candidates, result.review_history, result.voice_features, result.recordings, result.backups, result.phases], [1, 2, 1, 1, 1, 2, 1]);
 });

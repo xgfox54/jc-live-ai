@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { priorityFetch, priorityControl, protectedArchive, archiveViewer, requestLimit, RESTORED_MINUTES_ID, MERGED_MINUTES_ID } from '../cloudflare/priority-routing.mjs';
+import { priorityFetch, priorityControl, protectedArchive, archiveViewer, requestLimit, laptopPath, RESTORED_MINUTES_ID, MERGED_MINUTES_ID } from '../cloudflare/priority-routing.mjs';
 import { handleRequest } from '../cloudflare/worker.mjs';
 import { proxyLive } from '../cloudflare/live-proxy.mjs';
 import { StandbyPolicy, checkInterval } from '../scripts/standby/standby-policy.mjs';
@@ -49,16 +49,71 @@ test('only laptop event streams reconnect periodically; desktop streams stay ope
   assert.equal(requestLimit('/api/viewer/segments', false), 15000);
 });
 
-test('standby requires sustained confirmed silence and stops on recovery or uncertainty', () => {
+test('standby requires sustained confirmed silence; once active only a confirmed desktop ends the laptop work', () => {
   const policy = new StandbyPolicy();
   assert.equal(policy.observe(false, 0), false);
   assert.equal(policy.observe(false, 59999), false);
   assert.equal(policy.observe(false, 60000), true);
   assert.equal(policy.observe(true, 60001), false);
   assert.equal(policy.observe(false, 60002), false);
-  assert.equal(policy.observe(false, 120002), true);
-  assert.equal(policy.observe(null, 120003), false);
-  assert.equal(policy.observe(false, 120004), false);
+  // An unknown check before activation restarts the silence count
+  assert.equal(policy.observe(null, 70000), false);
+  assert.equal(policy.observe(false, 80000), false);
+  assert.equal(policy.observe(false, 140000), true);
+  // While active, unknown checks (Worker or network down, clocks apart) keep the laptop working
+  assert.equal(policy.observe(null, 140003), true);
+  assert.equal(policy.observe(false, 140004), true);
+  assert.equal(policy.observe(null, 200000), true);
+  assert.equal(policy.observe(true, 200001), false);
+  assert.equal(policy.observe(false, 200002), false);
+});
+
+const gateway = kind => ({ fetch: async request => {
+  assert.equal(new URL(request.url).pathname, '/api/standby/ping'); assert.equal(request.headers.get('X-JC-Laptop-Key'), key);
+  if (kind === 'ok') return Response.json({ gateway: 'jc-live-standby', version: 2, leased: false });
+  if (kind === 'legacy') return new Response(null, { status: 404 });
+  if (kind === 'error') throw new TypeError('connection refused');
+  return new Response('<html>tunnel error</html>', { status: 530, headers: { 'Content-Type': 'text/html' } });
+} });
+
+test('failover control echoes the nonce and reports whether the Worker reaches the laptop gateway', async () => {
+  const nonce = 'b'.repeat(32);
+  for (const [kind, expected] of [['ok', 'ok'], ['legacy', 'legacy'], ['tunnel', 'unreachable'], ['error', 'unreachable']]) {
+    const env = { JC_LAPTOP_SECRET: key, DESKTOP_LIVE: desktop({ engine: 'running' }), LAPTOP_LIVE: gateway(kind) };
+    const body = await (await priorityControl(new Request(origin + '/api/failover', { headers: { 'X-JC-Laptop-Key': key, 'X-JC-Nonce': nonce } }), env)).json();
+    assert.equal(body.nonce, nonce); assert.equal(body.laptop_path, expected); assert.equal(body.desktop_ready, true);
+  }
+  const body = await (await priorityControl(new Request(origin + '/api/failover', { headers: { 'X-JC-Laptop-Key': key, 'X-JC-Nonce': 'not-hex' } }),
+    { JC_LAPTOP_SECRET: key, DESKTOP_LIVE: desktop({ engine: 'running' }) })).json();
+  assert.equal(body.nonce, undefined); assert.equal(body.laptop_path, 'unconfigured');
+  assert.deepEqual(await laptopPath({ LAPTOP_LIVE: gateway('ok') }), { state: 'unconfigured' });
+});
+
+test('viewers reach the laptop through its VPC binding when one is bound', async () => {
+  const seen = [];
+  const LAPTOP_LIVE = { fetch: async request => { seen.push([new URL(request.url).host, request.headers.get('X-JC-Laptop-Key')]); return new Response('laptop over vpc'); } };
+  const response = await priorityFetch(...request('/api/viewer/segments'), { DESKTOP_LIVE: desktop({ engine: 'stopped' }), LAPTOP_LIVE,
+    JC_LAPTOP_URL: 'http://127.0.0.1:1', JC_LAPTOP_SECRET: key }, origin);
+  assert.equal(await response.text(), 'laptop over vpc'); assert.equal(response.headers.get('X-JC-Active-Processor'), 'laptop');
+  assert.deepEqual(seen, [['127.0.0.1:4321', key]]);
+});
+
+test('the desktop standby check needs the publication key and reports the laptop path and usage', async () => {
+  const sync = 'c'.repeat(64);
+  const env = { JC_SYNC_SECRET: sync, JC_LAPTOP_SECRET: key, LAPTOP_LIVE: gateway('ok') };
+  assert.equal((await handleRequest(new Request(origin + '/api/standby-health'), env)).status, 403);
+  assert.equal((await handleRequest(new Request(origin + '/api/standby-health', { headers: { 'X-JC-Desktop-Key': key } }), env)).status, 403);
+  const body = await (await handleRequest(new Request(origin + '/api/standby-health', { headers: { 'X-JC-Desktop-Key': sync } }), env)).json();
+  assert.equal(body.laptop.state, 'ok'); assert.equal(body.laptop.leased, false); assert.equal(body.usage.limit, 100000);
+});
+
+test('public reads over the per-address limit get 429 while keyed routes are not limited', async () => {
+  const blocked = { limit: async ({ key: client }) => { assert.equal(client, '203.0.113.1'); return { success: false }; } };
+  const env = { JC_ALLOWED_ORIGINS: JSON.stringify([origin]), API_LIMIT: blocked, EVENTS_LIMIT: blocked, JC_LAPTOP_SECRET: key,
+    DESKTOP_LIVE: desktop({ engine: 'running' }) };
+  const response = await handleRequest(new Request(origin + '/api/viewer/snapshot', { headers: { Origin: origin, 'CF-Connecting-IP': '203.0.113.1' } }), env);
+  assert.equal(response.status, 429); assert.equal(response.headers.get('Retry-After'), '10');
+  assert.equal((await handleRequest(new Request(origin + '/api/failover', { headers: { 'X-JC-Laptop-Key': key } }), env)).status, 200);
 });
 
 test('standby checks the desktop every minute and every 15 seconds once it stops answering or while the laptop transcribes', () => {

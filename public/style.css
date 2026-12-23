@@ -61,6 +61,11 @@ button:hover{filter:brightness(.94)}button:disabled{opacity:.65;cursor:not-allow
 .channel-minutes{position:absolute;top:19px;right:16px;font-size:.8125rem;font-weight:700;line-height:1.5;white-space:nowrap}
 .has-minutes .channel-choice strong{padding-right:84px}
 .notice-row{display:flex;align-items:center;gap:16px}#notice{min-height:24px;color:var(--orange);overflow-wrap:anywhere;margin:16px 0}
+.ops-alerts{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin:0 0 16px}
+.ops-alerts h2{font-size:var(--small);margin:0 0 8px}.ops-alerts ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.ops-alert{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;line-height:1.6;overflow-wrap:anywhere}
+.ops-alert.critical strong{color:var(--notice-red)}.ops-alert.warning strong{color:var(--orange)}
+.ops-alert-detail{flex-basis:100%;font-size:var(--small);color:var(--muted)}
 #connection{font-size:var(--small);color:var(--green)}.empty-view{text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--card-radius);padding:80px 24px}
 .empty-view.compact{padding:20px 24px}
 .watch-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}.watch-grid.dual{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -1,8 +1,18 @@
 import { timingSafeEqual } from 'node:crypto';
+import { usageToday } from './usage.mjs';
 
 // Desktop transcription has priority. The standby laptop serves viewers only while the desktop viewer listener
 // does not answer, and it polls /api/failover to decide when to start (docs/LAPTOP-STANDBY.md).
 const DESKTOP = 'http://127.0.0.1:4321';
+// The laptop gateway is reached through the laptop's own named tunnel and VPC service (binding LAPTOP_LIVE, 2026-12-23).
+// The quick tunnel address in JC_LAPTOP_URL changed 33 times between 2026-11-17 and 12-22 and needed a Cloudflare API token
+// on the laptop to follow it; it is used only while LAPTOP_LIVE is not bound.
+const LAPTOP = 'http://127.0.0.1:4321';
+export const laptopConfigured = env => Boolean(env.LAPTOP_LIVE || env.JC_LAPTOP_URL);
+function laptopFetch(env, path, init) {
+  if (env.LAPTOP_LIVE) return env.LAPTOP_LIVE.fetch(new Request(LAPTOP + path, init));
+  return fetch(new Request(env.JC_LAPTOP_URL + path, init));
+}
 // The 2026-11-11 plenary was recovered on the laptop from the official replay while the desktop was off.
 // The desktop held only the part recorded before its power loss, so it must not replace the recovered
 // archive or drop it from the minutes index.
@@ -31,12 +41,46 @@ async function desktopAvailable(env, origin) {
   }
 }
 
+// Whether the Worker reaches the laptop gateway: ok (the gateway answered its ping), legacy (an older gateway answered without
+// the ping route), unreachable (no answer or a Cloudflare error) or unconfigured.
+export async function laptopPath(env) {
+  if (!laptopConfigured(env) || !/^[a-f0-9]{64}$/.test(env.JC_LAPTOP_SECRET ?? '')) return { state: 'unconfigured' };
+  try {
+    const response = await laptopFetch(env, '/api/standby/ping', { headers: { 'X-JC-Laptop-Key': env.JC_LAPTOP_SECRET },
+      signal: AbortSignal.timeout(5000), redirect: 'manual' });
+    if (response.status === 200) {
+      const data = await response.json().catch(() => null);
+      if (data?.gateway === 'jc-live-standby') return { state: 'ok', leased: data.leased === true, version: data.version ?? null };
+      return { state: 'unreachable', status: 200 };
+    }
+    await response.body?.cancel();
+    return [403, 404, 503].includes(response.status) && !response.headers.get('content-type')?.includes('text/html')
+      ? { state: 'legacy', status: response.status } : { state: 'unreachable', status: response.status };
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return { state: 'unreachable', error: error.name };
+  }
+}
+
 // Read by the laptop standby controller with the laptop key; it never reaches viewers.
+// The answer echoes the controller's nonce, so the controller knows it is fresh without comparing clocks, and reports whether
+// this Worker reaches the laptop gateway, so a broken path is found before the desktop stops.
 export async function priorityControl(request, env) {
   if (request.method !== 'GET' || !validKey(request.headers.get('X-JC-Laptop-Key'), env.JC_LAPTOP_SECRET))
     return new Response(null, { status: 403 });
-  return Response.json({ desktop_ready: await desktopAvailable(env, new URL(request.url).origin), checked_ms: Date.now(),
-    poll_ms: 15000, silence_ms: 60000 }, { headers: { 'Cache-Control': 'no-store' } });
+  const nonce = request.headers.get('X-JC-Nonce');
+  const [desktop, laptop] = await Promise.all([desktopAvailable(env, new URL(request.url).origin), laptopPath(env)]);
+  return Response.json({ desktop_ready: desktop, checked_ms: Date.now(), ...(/^[a-f0-9]{32}$/.test(nonce ?? '') ? { nonce } : {}),
+    laptop_path: laptop.state, poll_ms: 15000, silence_ms: 60000 }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+// Read by the desktop's operations alerts (src/ops-alerts.mjs) with the desktop publication key every five minutes: the
+// laptop path and the approximate requests of this UTC day (cloudflare/usage.mjs). It never reaches viewers.
+export async function standbyHealth(request, env) {
+  if (request.method !== 'GET' || !validKey(request.headers.get('X-JC-Desktop-Key'), env.JC_SYNC_SECRET))
+    return new Response(null, { status: 403 });
+  const [laptop, usage] = await Promise.all([laptopPath(env), usageToday(env)]);
+  return Response.json({ laptop, usage, checked_ms: Date.now() }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 // Event streams served by the laptop end after 30 seconds so a recovered desktop takes those viewers back.
@@ -50,22 +94,22 @@ export function requestLimit(pathname, desktop) {
 // Seoul tunnel crossed the Pacific (a 24-byte status answer took about 1 second). When the check sends the viewer to the
 // laptop or finds no processor, the desktop request is cancelled.
 export async function priorityFetch(path, { headers, signal }, env, origin) {
-  const upstream = (base, desktop, cancel) => {
+  const init = (desktop, cancel) => {
     const upstreamHeaders = new Headers(headers);
     upstreamHeaders.delete('X-JC-Laptop-Key');
     if (!desktop) upstreamHeaders.set('X-JC-Laptop-Key', env.JC_LAPTOP_SECRET);
     const limit = requestLimit(new URL(path, DESKTOP).pathname, desktop);
     const signals = [signal, cancel, limit === null ? null : AbortSignal.timeout(limit)].filter(Boolean);
-    return new Request(base + path, { headers: upstreamHeaders, signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0], redirect: 'manual' });
+    return { headers: upstreamHeaders, signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0], redirect: 'manual' };
   };
   const cancel = new AbortController();
-  const desktopCall = env.DESKTOP_LIVE ? env.DESKTOP_LIVE.fetch(upstream(DESKTOP, true, cancel.signal)) : null;
+  const desktopCall = env.DESKTOP_LIVE ? env.DESKTOP_LIVE.fetch(new Request(DESKTOP + path, init(true, cancel.signal))) : null;
   desktopCall?.catch(() => {}); // a cancelled call must not report an unhandled rejection
   const desktop = await desktopAvailable(env, origin);
   if (desktop) return relay(await desktopCall, 'desktop');
   cancel.abort();
-  if (desktop === null || !env.JC_LAPTOP_URL) return null;
-  return relay(await fetch(upstream(env.JC_LAPTOP_URL, false)), 'laptop');
+  if (desktop === null || !laptopConfigured(env)) return null;
+  return relay(await laptopFetch(env, path, init(false)), 'laptop');
 }
 function relay(response, processor) {
   const output = new Headers(response.headers);

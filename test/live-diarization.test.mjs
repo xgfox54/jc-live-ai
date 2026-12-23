@@ -10,6 +10,7 @@ import { speakerText } from '../public/speakers.mjs';
 class CacheEngine {
   constructor() { this.ready = true; this.states = new Map(); this.maximum = 0; }
   async request(operation, key, pcm) {
+    if (!this.ready) throw new Error('Diarization engine unavailable');
     if (operation === 'open') {
       assert.ok(!this.states.has(key)); this.states.set(key, { seconds: 0, segments: [] });
       this.maximum = Math.max(this.maximum, this.states.size);
@@ -103,16 +104,19 @@ test('mixed speakers remain interval labels rather than an invented single speak
   assert.throws(() => speakerAnnotation(job, { ...reply, segments: [{ start: 0, end: 1, speaker: 9 }] }, context));
 });
 
-test('native readiness blocks new input and restart recovery resolves pending labels', async () => {
+test('a diarizer that is not ready does not block collection, and restart recovery resolves pending labels', async () => {
   const f = fixture();
   try {
+    // 2026-12-21: a stopped diarizer refused every capture start for 42 hours. Collection now goes on without live speakers.
     f.native.ready = false;
-    assert.throws(() => f.scheduler.start({ stream_id: 'ch1' }), /diarization engine is not ready/);
+    f.scheduler.start({ stream_id: 'ch2' }); feed(f.scheduler, 'ch2', 1); await settled(f.scheduler);
+    const stored = f.store.segments({ stream: 'ch2' }).items[0];
+    assert.equal(stored.raw_text, '방송-2'); assert.equal(stored.speaker_state, 'unavailable');
     f.native.ready = true; f.scheduler.start({ stream_id: 'ch1' });
     feed(f.scheduler, 'ch1', 1); await settled(f.scheduler);
     f.store.recover();
     assert.equal(f.store.segments({ stream: 'ch1' }).items[0].speaker_state, 'unavailable');
-    assert.equal(f.store.states()[0].state, 'interrupted');
+    assert.ok(f.store.states().filter(state => state.stream_id === 'ch1').every(state => state.state === 'interrupted'));
   } finally { await f.scheduler.close(); f.store.close(); }
 });
 

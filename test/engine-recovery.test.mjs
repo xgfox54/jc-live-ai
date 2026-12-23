@@ -55,11 +55,14 @@ test('killed worker recovers in-flight and outage audio once for each of eight c
 
 test('spawn errors after initial readiness stop at the configured restart bound', async () => {
   const f = workerFixture(); const engine = new WhisperEngine(f.config); await engine.start();
+  let exhausted = 0; engine.onExhausted = () => { exhausted++; };
   try {
     engine.config.worker = join(f.dir, 'missing-worker.exe'); engine.child.kill();
     await until(() => engine.restartAttempts === 3 && !engine.restartTimer);
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(engine.restartAttempts, 3); assert.equal(engine.ready, false);
+    // The engine is told once, so the process can end with an error and the desktop watchdog starts it again.
+    await until(() => exhausted === 1); await new Promise(resolve => setTimeout(resolve, 50)); assert.equal(exhausted, 1);
   } finally { await engine.stop(); rmSync(f.dir, { recursive: true }); }
 });
 

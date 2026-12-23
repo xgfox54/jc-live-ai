@@ -24,10 +24,17 @@ const leased = () => {
 };
 http.createServer(async (req, res) => {
   const key = req.headers['x-jc-laptop-key'];
-  if (typeof key !== 'string' || key.length !== secret.length || !timingSafeEqual(Buffer.from(key), Buffer.from(secret))) {
+  // The format check comes first: a header with other characters has another byte length and timingSafeEqual would throw.
+  if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key) || key.length !== secret.length || !timingSafeEqual(Buffer.from(key), Buffer.from(secret))) {
     res.writeHead(403); res.end(); return;
   }
   const url = new URL(req.url, 'http://localhost');
+  // The Worker's path check (cloudflare/priority-routing.mjs laptopPath) and the desktop's standby alert: the gateway answers
+  // without the engine, so a broken tunnel is found while the laptop waits.
+  if (req.method === 'GET' && url.pathname === '/api/standby/ping' && !url.search) {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ gateway: 'jc-live-standby', version: 2, leased: leased() })); return;
+  }
   if (req.method !== 'GET' || !paths.has(url.pathname) || url.search.length > 2048) { res.writeHead(404); res.end(); return; }
   if (!leased()) { res.writeHead(503, { 'Cache-Control': 'no-store' }); res.end(); return; }
   const abort = new AbortController(); res.on('close', () => abort.abort());

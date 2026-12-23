@@ -31,7 +31,12 @@ try {
   counts = Object.fromEntries(['streams', 'sessions', 'segments', 'events', 'corrections', 'broadcasts', 'minutes', 'ai_candidates', 'review_state']
     .map(table => [table, check.prepare('SELECT count(*) AS n FROM ' + table).get().n]));
 } finally { check.close(); }
-for (const name of ['access.secret', 'cloud-sync.secret']) copyFileSync(join(repo, 'data', name), join(privateRoot, 'data', name));
+// The publication key file was renamed when Cloudflare replaced Vercel (cloudflare-sync.secret); a missing name is reported
+// and skipped instead of failing after the database copy. The tunnel token is not packed.
+for (const name of ['access.secret', 'cloud-sync.secret', 'cloudflare-sync.secret']) {
+  if (existsSync(join(repo, 'data', name))) copyFileSync(join(repo, 'data', name), join(privateRoot, 'data', name));
+  else console.error(JSON.stringify({ event: 'package.secret_missing', file: 'data/' + name }));
+}
 copyFileSync(join(repo, 'config.local.json'), join(privateRoot, 'config.local.json'));
 cpSync(join(repo, 'data', 'minutes'), join(privateRoot, 'data', 'minutes'), { recursive: true });
 const bsdtar = process.platform === 'win32' ? 'C:/Windows/System32/tar.exe' : 'tar';

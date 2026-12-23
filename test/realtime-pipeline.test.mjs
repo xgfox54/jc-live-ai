@@ -163,6 +163,31 @@ test('a flagged minutes-style edit falls back to a word-preserving correction be
   const issues = f.store.db.prepare("SELECT json_extract(document,'$.issue') AS issue FROM ai_candidates").all().map(row => row.issue);
   assert.deepEqual(issues.sort(), [null, 'numbers'].sort());
 });
+test('a held sentence gets one more word-preserving correction that is published when it keeps the amounts', async t => {
+  // Given a sentence whose minutes-style and plain corrections both changed its amount, so it waits for review
+  let plainKeeps = false;
+  const f = liveFixture(t, (text, style) => style === 'plain' && plainKeeps ? text.replace('써비스', '서비스') : text.replace('100원', '200원'));
+  const row = f.add('써비스 예산은 100원입니다.');
+  await until(() => f.live.metrics.held === 1);
+  assert.equal(f.read(row.segment_id).corrected_text, null);
+  assert.equal(f.live.ai.heldSummary().segments, 1);
+  // When the later pass asks once more and the plain answer keeps the amount
+  plainKeeps = true;
+  assert.deepEqual(await f.live.recheckHeld({ limit: 5 }), { checked: 1, applied: 1 });
+  // Then the sentence is public, nothing waits any more and the sentence is not asked again
+  assert.equal(f.read(row.segment_id).corrected_text, '서비스 예산은 100원입니다.');
+  assert.equal(f.live.ai.heldSummary().segments, 0);
+  assert.deepEqual(await f.live.recheckHeld({ limit: 5 }), { checked: 0, applied: 0 });
+});
+test('a recheck that still changes the amount stays held and is not asked again for the same version', async t => {
+  const f = liveFixture(t, text => text.replace('100원', '200원'));
+  const row = f.add('써비스 예산은 100원입니다.');
+  await until(() => f.live.metrics.held === 1);
+  assert.deepEqual(await f.live.recheckHeld({ limit: 5 }), { checked: 1, applied: 0 });
+  assert.equal(f.read(row.segment_id).corrected_text, null); assert.equal(f.live.metrics.recheck_held, 1);
+  assert.deepEqual(await f.live.recheckHeld({ limit: 5 }), { checked: 0, applied: 0 });
+  assert.equal(f.live.ai.heldSummary().segments, 1);
+});
 
 
 function refineFixture(t, replies, { delay = 30, nextWaitMs = 40 } = {}) {

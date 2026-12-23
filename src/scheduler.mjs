@@ -34,7 +34,9 @@ export class Scheduler {
   }
   start(stream) {
     if (!this.accepting || !this.engine.ready) throw new HttpError(503, 'Transcription engine is not ready');
-    if (this.diarizer && !this.diarizer.engine.ready) throw new HttpError(503, 'Live diarization engine is not ready');
+    // A diarizer that is not ready does not stop collection (2026-12-21: 42 hours of refused captures). Its chunks are
+    // stored without a live speaker (diarize() below) while src/diarization-engine.mjs starts it again; the meeting's
+    // speakers are decided again by the review after the meeting.
     const existing = this.channels.get(stream.stream_id);
     if (existing && ['running', 'draining'].includes(existing.state)) throw new HttpError(409, 'Stream already active');
     if ([...this.channels.values()].filter(channel => ['running', 'draining'].includes(channel.state)).length >= 8)

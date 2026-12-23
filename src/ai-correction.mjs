@@ -242,6 +242,21 @@ export class CorrectionService {
       return { ...candidate, issue, stale: pending && current?.version !== candidate.source_version };
     }), before: waiting ? null : rows.at(-1)?.rowid ?? null };
   }
+  // Unpublished sentences waiting for an administrator (the same rule as list(id, _, true)), by meeting, for the operations
+  // alerts and the admin page. On 2026-12-23 there were 78 such sentences from 21 days, held for changed numbers (35),
+  // decisions (24) or negation (6); the public minutes leave them out until they are reviewed.
+  heldSummary() {
+    const rows = this.store.db.prepare("SELECT c.broadcast_id AS id, count(DISTINCT c.segment_id) AS segments, min(json_extract(c.document,'$.created_ms')) AS oldest_ms "
+      + 'FROM ai_candidates c JOIN segments s ON s.id=c.segment_id AND s.version=c.source_version '
+      + "WHERE json_extract(c.document,'$.status')='pending' AND json_extract(c.document,'$.issue') IS NOT NULL "
+      + "AND json_extract(s.document,'$.corrected_text') IS NULL GROUP BY c.broadcast_id").all();
+    const meetings = rows.filter(row => this.registry.get(row.id)?.test_run !== true).map(row => ({ id: row.id,
+      title: this.registry.get(row.id)?.title ?? '', scheduled_at: this.registry.get(row.id)?.scheduled_at ?? null,
+      segments: row.segments, oldest_ms: row.oldest_ms }))
+      .sort((a, b) => (a.oldest_ms ?? 0) - (b.oldest_ms ?? 0));
+    return { segments: meetings.reduce((sum, item) => sum + item.segments, 0),
+      oldest_ms: meetings.length ? meetings[0].oldest_ms : null, meetings };
+  }
   // Applies the candidates an administrator checked against the recording, warnings included. A candidate whose sentence
   // changed in the meantime, or that was already reviewed, is skipped.
   applyChecked(ids) {

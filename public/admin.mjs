@@ -11,7 +11,7 @@ import { CHANNEL_IDS, committeeForChannel, channelNumber } from './committees.mj
 const $ = selector => document.querySelector(selector);
 const ids = CHANNEL_IDS;
 const state = new TranscriptState(); let streams = []; let token = ''; let subscription;
-let monitoring = []; let monitorTimer;
+let monitoring = []; let monitorTimer; let alertTimer;
 const autoSupported = stream => ['youtube', 'council'].includes(stream?.kind);
 const message = value => { $('#notice').textContent = value; };
 async function api(path, options = {}) {
@@ -92,6 +92,36 @@ async function refresh() {
   ]);
   streams = catalog.streams; monitoring = catalog.monitoring ?? []; state.reset({ ...snapshot, states: catalog.states }); render(); tools.renderReview();
 }
+// Operations alerts (src/ops-alerts.mjs): conditions that need a person, refreshed every minute while signed in.
+const alertLevels = { critical: '긴급', warning: '확인 필요' };
+async function renderAlerts() {
+  const sessionToken = token; if (!sessionToken) return;
+  try {
+    const view = await (await api('/api/admin/alerts')).json();
+    if (token !== sessionToken) return;
+    const list = $('#ops-alert-list'); list.replaceChildren();
+    for (const alert of view.alerts) {
+      const item = document.createElement('li'); item.className = 'ops-alert ' + (alert.level === 'critical' ? 'critical' : 'warning');
+      const label = document.createElement('strong'); label.textContent = (alertLevels[alert.level] ?? '알림') + ' ·';
+      const body = document.createElement('span'); body.textContent = alert.message;
+      item.append(label, body);
+      if (alert.key === 'corrections_held' && Array.isArray(alert.meetings)) {
+        const detail = document.createElement('span'); detail.className = 'ops-alert-detail';
+        detail.textContent = alert.meetings.slice(0, 5).map(meeting => (meeting.title || '회의') + ' ' + meeting.segments + '개').join(', ')
+          + (alert.meetings.length > 5 ? ' 외 ' + (alert.meetings.length - 5) + '건' : '')
+          + (alert.oldest_ms ? ' · 가장 오래된 문장 ' + new Date(alert.oldest_ms).toLocaleDateString('ko-KR') : '');
+        const open = document.createElement('button'); open.type = 'button'; open.className = 'secondary'; open.textContent = 'AI 후보정 검토 열기';
+        open.addEventListener('click', () => document.querySelector('[data-section="ai"]').click());
+        item.append(detail, open);
+      } else if (alert.detail) {
+        const detail = document.createElement('span'); detail.className = 'ops-alert-detail'; detail.textContent = String(alert.detail);
+        item.append(detail);
+      }
+      list.append(item);
+    }
+    $('#ops-alerts').hidden = !view.alerts.length;
+  } catch { /* the banner keeps its last result until the next minute */ }
+}
 $('#login').addEventListener('submit', async event => {
   event.preventDefault(); token = $('#token').value; $('#token').value = '';
   const submit = $('#login button'); submit.disabled = true;
@@ -100,6 +130,7 @@ $('#login').addEventListener('submit', async event => {
     subscription?.abort(); subscription = new AbortController();
     $('#auth').hidden = true; $('#workspace').hidden = false; $('#logout').hidden = false; message('관리자로 연결했습니다.');
     fillStream($('#register-channel').value);
+    renderAlerts(); clearInterval(alertTimer); alertTimer = setInterval(renderAlerts, 60_000);
     clearInterval(monitorTimer);
     monitorTimer = setInterval(async () => {
       const sessionToken = token;
@@ -123,7 +154,8 @@ $('#login').addEventListener('submit', async event => {
 });
 $('#logout').addEventListener('click', () => {
   if (captureCount()) { message('탭 음성 수집을 중지한 뒤 로그아웃해 주세요.'); return; }
-  subscription?.abort(); clearInterval(monitorTimer); token = ''; streams = []; monitoring = []; state.reset({ event_id: 0, segments: [] }); tools.stopPreview();
+  subscription?.abort(); clearInterval(monitorTimer); clearInterval(alertTimer); token = ''; streams = []; monitoring = []; state.reset({ event_id: 0, segments: [] }); tools.stopPreview();
+  $('#ops-alerts').hidden = true; $('#ops-alert-list').replaceChildren();
   automation.clear();
   ai.clear();
   workspace.clear();

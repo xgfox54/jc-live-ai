@@ -19,7 +19,8 @@ export class LiveCorrection {
     this.refining = new Set();
     ai.liveCorrectionBusy = id => this.refining.size > 0 || [...this.waiting.values()].some(item => item.broadcastId === id);
     this.metrics = { requests: 0, hedged: 0, applied: 0, held: 0, failed: 0, skipped: 0,
-      refine_requests: 0, refine_hedged: 0, refine_applied: 0, refine_same: 0, refine_held: 0, refine_failed: 0, refine_skipped: 0 };
+      refine_requests: 0, refine_hedged: 0, refine_applied: 0, refine_same: 0, refine_held: 0, refine_failed: 0, refine_skipped: 0,
+      recheck_requests: 0, recheck_hedged: 0, recheck_applied: 0, recheck_held: 0, recheck_failed: 0 };
     this.listener = event => { if (event.kind === 'segment' && event.payload.version === 1) this.enqueue(event.payload); };
     store.on('event', this.listener);
   }
@@ -147,9 +148,60 @@ export class LiveCorrection {
   }
   async close() {
     this.closed = true; this.store.off('event', this.listener);
+    clearTimeout(this.recheckFirst); clearInterval(this.recheckTimer);
     for (const item of this.waiting.values()) clearTimeout(item.timer);
     this.waiting.clear(); await Promise.allSettled(this.chains.values());
     await Promise.allSettled([...this.refining].map(entry => entry.task));
+    await this.rechecking;
+  }
+  // Held sentences (a warning on changed numbers, decisions or negation keeps them out of the public minutes) get one more
+  // word-preserving correction, the plain style of the live fallback above. A result without a warning is applied; the
+  // rest stay for the administrator. A pass runs every ten minutes while no stream is collecting, one request at a time and
+  // at most limit sentences, so it never competes with a meeting for the proxy. Each sentence version is tried once.
+  startRecheck({ busy = () => false, everyMs = 600_000, firstMs = 180_000, limit = 10 } = {}) {
+    if (this.recheckTimer || this.closed) return;
+    const run = () => { if (!this.closed && !busy()) this.recheckHeld({ limit, busy }).catch(error => {
+      this.metrics.recheck_failed++; process.stderr.write(JSON.stringify({ level: 'error', event: 'ai.recheck_failed', error: error.message }) + '\n');
+    }); };
+    this.recheckFirst = setTimeout(run, firstMs); this.recheckFirst.unref?.();
+    this.recheckTimer = setInterval(run, everyMs); this.recheckTimer.unref?.();
+  }
+  recheckHeld(options = {}) {
+    if (this.rechecking || this.closed) return Promise.resolve({ checked: 0, applied: 0 });
+    this.rechecking = this.recheckPass(options).finally(() => { this.rechecking = null; });
+    return this.rechecking;
+  }
+  async recheckPass({ limit = 10, busy = () => false } = {}) {
+    const settings = this.ai.settings(); let checked = 0; let applied = 0;
+    if (!settings.automatic || !settings.auto_apply_safe || settings.provider !== 'proxy' || !settings.model) return { checked, applied };
+    const rows = this.store.db.prepare("SELECT c.broadcast_id, s.document FROM ai_candidates c JOIN segments s ON s.id=c.segment_id AND s.version=c.source_version "
+      + "WHERE json_extract(c.document,'$.status')='pending' AND json_extract(c.document,'$.issue') IS NOT NULL AND json_extract(s.document,'$.corrected_text') IS NULL "
+      + "AND NOT EXISTS (SELECT 1 FROM ai_candidates r WHERE r.segment_id=s.id AND r.source_version=s.version AND json_extract(r.document,'$.recheck')=1) "
+      + 'GROUP BY s.id ORDER BY s.rowid LIMIT ?').all(limit * 3);
+    for (const row of rows) {
+      if (checked >= limit || this.closed || busy() || this.inflight.size || this.refining.size) break;
+      const segment = JSON.parse(row.document); const record = this.registry.get(row.broadcast_id);
+      if (record?.test_run === true || !segment.raw_text?.trim() || hallucination(segment.raw_text, segment)) continue;
+      checked++;
+      const field = this.ai.field(row.broadcast_id); const context = this.ai.context(settings, field);
+      const glossary = this.glossary(record, field);
+      const started = this.now(); let result;
+      try { result = await this.request(correctionPrompt({ style: 'plain', glossary: glossary.text, segments: [{ id: 'S0', text: segment.raw_text }] }), settings, { prefix: 'recheck_' }); }
+      catch { this.metrics.recheck_failed++; continue; }
+      const current = this.store.db.prepare('SELECT document FROM segments WHERE id=?').get(segment.segment_id);
+      const latest = current && JSON.parse(current.document);
+      if (this.closed || !latest || latest.version !== segment.version || latest.corrected_text !== null) continue;
+      const candidate = { id: randomUUID(), broadcast_id: row.broadcast_id, segment_id: segment.segment_id, source_version: segment.version,
+        source_text: segment.raw_text, text: result.text, model: result.model, provider: settings.provider, glossary: field.glossary.text,
+        issue: correctionIssue(segment.raw_text, result.text), status: 'pending', start_ms: segment.start_ms, end_ms: segment.end_ms,
+        request_started_ms: started, created_ms: this.now(), fallback: true, recheck: true };
+      this.store.db.prepare('INSERT INTO ai_candidates VALUES(?,?,?,?,?,?)')
+        .run(candidate.id, row.broadcast_id, segment.segment_id, segment.version, context, JSON.stringify(candidate));
+      if (candidate.issue) { this.metrics.recheck_held++; continue; }
+      try { this.ai.apply(candidate.id); applied++; this.metrics.recheck_applied++; }
+      catch (error) { if (error.status !== 409) throw error; }
+    }
+    return { checked, applied };
   }
 }
 

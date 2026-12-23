@@ -17,7 +17,14 @@
   "vars": {
     "JC_ALLOWED_ORIGINS": "[\"https://jc-live.xgfox54.workers.dev\"]"
   },
-  "vpc_services": [{ "binding": "DESKTOP_LIVE", "service_id": "<vpc_service_id>" }],
+  "vpc_services": [
+    { "binding": "DESKTOP_LIVE", "service_id": "<vpc_service_id>" },
+    { "binding": "LAPTOP_LIVE", "service_id": "<laptop_vpc_service_id>" }
+  ],
+  "ratelimits": [
+    { "name": "API_LIMIT", "namespace_id": "43201", "simple": { "limit": 300, "period": 60 } },
+    { "name": "EVENTS_LIMIT", "namespace_id": "43202", "simple": { "limit": 60, "period": 60 } }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

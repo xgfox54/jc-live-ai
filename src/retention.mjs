@@ -4,6 +4,8 @@ import { CHANNEL_IDS } from '../public/committees.mjs';
 
 const DAY = 86_400_000;
 const ACTIVE = ['running', 'draining', 'degraded', 'reconnecting'];
+// Names of the scheduled backups written by scripts/backup-db.mjs: live-<ISO time with - for : and .>.sqlite.
+export const SCHEDULED_BACKUP = /^live-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.sqlite$/;
 const pause = () => new Promise(resolve => setImmediate(resolve));
 const size = path => {
   const stat = statSync(path);
@@ -11,9 +13,10 @@ const size = path => {
 };
 // Operating data older than the retention period (config.retentionDays, 21 days by default) is removed once a day:
 // event log rows other than gap records, AI correction candidates that no longer decide anything, earlier speaker review
-// versions, voice features and recordings of sessions that ended before the cutoff, and backup files (the newest backup
-// always stays). Kept at any age: transcripts, corrections, minutes, summaries, final speaker results, gap records (the
-// minutes and the speaker review source check read them) and everything of a session still collecting.
+// versions, voice features and recordings of sessions that ended before the cutoff, and scheduled backups beyond the newest
+// 14 (config.backupKeep). Kept at any age: transcripts, corrections, minutes, summaries, final speaker results, gap records
+// (the minutes and the speaker review source check read them), everything of a session still collecting, and every other
+// file in the backup folder. The recordings outlive this period as copies on the second disk (scripts/backup-db.mjs).
 export class Retention {
   constructor({ store, registry, config = {}, now = Date.now }) {
     Object.assign(this, { store, registry, config, now }); this.db = store.db; this.last = null; this.pending = null;
@@ -78,13 +81,14 @@ export class Retention {
       if (!directory.startsWith(recordings + sep) || !existsSync(directory)) continue;
       result.recording_bytes += size(directory); rmSync(directory, { recursive: true, force: true }); result.recordings++;
     }
+    // Before 2026-12-23 every entry older than the retention period except the newest file was deleted here, the manual
+    // backups made before risky changes included, and with no scheduled backup that could leave none.
     const backups = resolve(this.config.backupDirectory ?? 'data/backups');
     if (existsSync(backups)) {
-      const entries = readdirSync(backups, { withFileTypes: true }).map(entry => ({ entry, path: resolve(backups, entry.name), time: statSync(resolve(backups, entry.name)).mtimeMs }));
-      const newest = entries.filter(item => item.entry.isFile()).sort((a, b) => b.time - a.time)[0];
-      for (const item of entries) {
-        if (item === newest || item.time >= cutoff) continue;
-        result.backup_bytes += size(item.path); rmSync(item.path, { recursive: true, force: true }); result.backups++;
+      const scheduled = readdirSync(backups, { withFileTypes: true }).filter(entry => entry.isFile() && SCHEDULED_BACKUP.test(entry.name))
+        .map(entry => ({ name: entry.name, path: resolve(backups, entry.name) })).sort((a, b) => b.name.localeCompare(a.name));
+      for (const item of scheduled.slice(this.config.backupKeep ?? 14)) {
+        result.backup_bytes += size(item.path); rmSync(item.path, { force: true }); result.backups++;
       }
     }
     // A broadcast that is no longer collected keeps the phase of its last check; one day after its last audio, a suspended,

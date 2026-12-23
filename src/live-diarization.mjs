@@ -31,14 +31,21 @@ export class LiveDiarization {
     this.metrics = { jobs: 0, audio_s: 0, inference_ms: 0, errors: 0, resets: 0, streams: 0 };
   }
   start() { return this.engine.start(); }
+  // Readiness and restart counts of the diarizer process, for /health/ready and the operations alerts.
+  view() { return this.engine.view?.() ?? { ready: this.engine.ready === true }; }
   async context(job) {
     let context = this.contexts.get(job.stream_id);
+    // A diarizer started again after a failure (src/diarization-engine.mjs) does not know the speaker caches of the previous
+    // process: their pending sentences get no live speaker and the stream opens a new cache.
+    if (context && context.generation !== undefined && context.generation !== this.engine.generation) {
+      this.failPending(context); this.contexts.delete(job.stream_id); this.metrics.resets++; context = null;
+    }
     if (context && (context.session_id !== job.session_id || context.epoch !== job.epoch || context.next_ms !== job.start_ms)) {
       await this.finish(context); this.metrics.resets++; context = null;
     }
     if (!context) {
       context = { stream_id: job.stream_id, session_id: job.session_id, epoch: job.epoch,
-        scope: randomUUID(), base_ms: job.start_ms, next_ms: job.start_ms };
+        scope: randomUUID(), base_ms: job.start_ms, next_ms: job.start_ms, generation: this.engine.generation };
       await this.engine.request('open', context.scope); this.contexts.set(job.stream_id, context);
     }
     return context;

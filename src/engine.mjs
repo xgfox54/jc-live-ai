@@ -53,7 +53,14 @@ export class WhisperEngine {
     if (this.pending) { clearTimeout(this.pending.timer); this.pending.reject(error); this.pending = null; }
   }
   restart() {
-    if (this.stopping || !this.metadata || this.restartTimer || this.restartAttempts >= (this.config.restartLimit ?? 8)) return;
+    if (this.stopping || !this.metadata || this.restartTimer) return;
+    // After restartLimit failed starts in a row (about three minutes with the defaults) the worker is left stopped and the
+    // engine is told, so the process ends with an error and the desktop watchdog starts it again (scripts/start-cloudflare.ps1).
+    // Before 2026-12-23 the process kept answering HTTP without a worker and nothing started it again.
+    if (this.restartAttempts >= (this.config.restartLimit ?? 8)) {
+      if (!this.exhausted) { this.exhausted = true; this.onExhausted?.(new Error('Transcription worker restart limit reached')); }
+      return;
+    }
     const delay = Math.min(this.config.restartMaxMs ?? 60_000,
       (this.config.restartBaseMs ?? 1000) * 2 ** this.restartAttempts++);
     this.restartTimer = setTimeout(() => {
@@ -92,6 +99,7 @@ export class EnginePool {
     this.engines = Array.from({ length: count }, (_, index) =>
       new WhisperEngine(index ? { ...config, engineLog: config.engineLog + '.' + index } : config));
   }
+  set onExhausted(callback) { for (const engine of this.engines) engine.onExhausted = callback; }
   get capacity() { return this.engines.length; }
   get available() { return this.engines.filter(engine => engine.ready && !engine.pending).length; }
   get ready() { return this.engines.some(engine => engine.ready); }
