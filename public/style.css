@@ -210,10 +210,8 @@ html.has-big-view,html.has-big-view body{overflow:hidden}
 .keyword-error{color:var(--notice-red);font-size:var(--small)}
 .keyword-history{list-style:none;margin:0;padding:0;display:grid;gap:var(--space)}.keyword-history li{border-top:1px solid var(--line);padding-top:var(--space)}
 .keyword-history p{margin:0 0 4px}.keyword-snippet{color:var(--ink);overflow-wrap:anywhere;word-break:keep-all}
-.keyword-toasts{position:fixed;right:16px;bottom:16px;z-index:1100;display:grid;gap:var(--space);width:min(360px,calc(100vw - 32px))}
-.keyword-toast{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-inline-start:4px solid var(--green);border-radius:var(--radius);padding:12px 16px;box-shadow:0 8px 24px rgb(21 27 35 / .16)}
+.keyword-toast{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-inline-start:4px solid var(--orange);border-radius:var(--radius);padding:12px 16px;box-shadow:0 8px 24px rgb(21 27 35 / .16)}
 .keyword-toast p{margin:0 0 var(--space)}.keyword-toast-title{color:var(--ink)}
-.keyword-button[aria-pressed=true]{background:var(--line)}
 .source-links { display: grid; gap: var(--space); }
 .discovery-record { border-top: 1px solid var(--line); padding: calc(var(--space) * 2) 0; overflow-wrap: anywhere; }
 .admin-page p,.admin-page label,.admin-page h2,.admin-page h3,.admin-page h4 { word-break: keep-all; overflow-wrap: anywhere; }
@@ -255,3 +253,13 @@ h1,h2,h3,h4,h5,h6,strong,b,.eyebrow,.selection-count,.committee-members summary,
 button:not(.secondary):not(.channel-choice):not(.admin-channel):not(.minutes-item){font-family:var(--font-emphasis);font-weight:400}
 .channel-choice,.admin-channel,.minutes-item,pre,code{font-family:var(--font-body);font-weight:600}
 .service-disclaimer{color:var(--notice-red);font-family:var(--font-emphasis);font-weight:700;font-synthesis:weight;line-height:1.7;margin:0 0 calc(var(--space) * 3);word-break:keep-all;overflow-wrap:anywhere}
+/* Header menu buttons and keyword alerts of each broadcast panel (2026-12-25). */
+.nav-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid var(--control);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-weight:600;line-height:1.5;text-decoration:none;white-space:nowrap}
+.nav-button:hover{background:var(--bg);border-color:var(--blue-text);color:var(--blue-text)}
+.keyword-tools{display:flex;align-items:center;gap:var(--space);flex-wrap:wrap}
+.keyword-button{background:#fff4e0;border-color:#e9a23b;color:var(--orange)}
+.keyword-button[aria-pressed=true]{background:var(--orange);border-color:var(--orange);color:var(--surface)}
+.keyword-count{font-size:var(--small);color:var(--orange);white-space:nowrap}
+.keyword-alerts{display:grid;gap:var(--space);padding:0 24px 16px}.keyword-alerts:empty{display:none}
+.segment.keyword-hit{background:#fff4e0;box-shadow:-12px 0 0 #fff4e0,12px 0 0 #fff4e0,-16px 0 0 var(--orange);border-radius:2px}
+.watch-panel.big-view .watch-content>.keyword-alerts:not(:empty){display:grid;position:fixed;right:16px;bottom:16px;z-index:1100;width:min(360px,calc(100vw - 32px));padding:0}

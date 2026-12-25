@@ -3,6 +3,7 @@ import { transcriptNodes } from './transcripts.mjs';
 import { committeeMembers } from './committee-members.mjs';
 import { viewerHealthMessage, transcriptionBusy, TranscriptHistory, mergeTranscriptItems, deliveryMetricsText, meetingStateText, meetingPause, publicItem } from './client-state.mjs';
 import { speakerText } from './speakers.mjs';
+import { KeywordAlerts } from './keyword-alerts.mjs';
 
 const BIG_SIZES = ['small', 'medium', 'large'];
 // The whole record of the broadcast is shown at once (2026-11-21). One page holds 2,000 sentences, a full-day meeting
@@ -22,6 +23,7 @@ export class ViewerStage {
       + '<div class="video-frame"></div><div class="video-info"><p role="status"></p><a target="_blank" rel="noopener noreferrer">공식 영상 열기</a></div>'
       + '<div class="transcript-controls"><h3>회의록 받아쓰기</h3><label>문장 검색<input type="search" maxlength="200" placeholder="후보정문 검색"></label>'
       + '<label class="check"><input type="checkbox" checked> 새 문장으로 이동</label></div>'
+      + '<div class="keyword-alerts" aria-live="polite"></div>'
       + '<p class="transcription-progress" role="status" hidden>받아쓰기 처리중<span class="processing-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></p>'
       + '<p class="gap-note" hidden>음성이 누락된 구간이 있습니다. 원음과 함께 확인해 주세요.</p>'
       + '<p class="help delivery-health" role="status" hidden></p>'
@@ -40,6 +42,11 @@ export class ViewerStage {
     this.title = find('h2'); this.video = find('.video-frame'); this.note = find('.video-info p'); this.link = find('.video-info a');
     this.transcript = find('.transcript'); this.search = find('input[type=search]'); this.follow = find('input[type=checkbox]');
     this.soundButton = find('.sound'); this.pageSize = HISTORY_PAGE;
+    // Keyword alerts of this broadcast only (2026-12-25): the button sits in the transcript control row and alerts appear
+    // in the panel. keywordHits keeps each sentence's result until its text or the keywords change.
+    this.keywordHits = new Map();
+    this.keywords = new KeywordAlerts({ streamId: this.stream.stream_id, channelName: () => this.stream.name,
+      controls: find('.transcript-controls'), alerts: find('.keyword-alerts'), reveal: id => this.reveal(id), onChange: () => this.render() });
     // Shown above the earliest sentence while earlier sentences are still loading.
     this.historyStatus = document.createElement('p'); this.historyStatus.className = 'help history-status'; this.historyStatus.setAttribute('role', 'status');
     // The progress line is repeated after the newest sentence, where the next sentence will appear.
@@ -113,6 +120,7 @@ export class ViewerStage {
       if (!cached && item.display_state === 'draft' && this.follow.checked && Date.now() - item.audio_received_ms < 120000) this.typeDraft(node, item);
       this.nodeCache.set(item.segment_id, { item, node }); return node;
     });
+    this.markKeywords(this.history.items);
     // The status line shows only while earlier sentences can still arrive; a channel without a broadcast has no record to load.
     // Before the first page arrives, the empty list itself says that the record is on its way.
     const pending = this.history.cursor > 0 && Boolean(this.stream.broadcast_id || this.history.items.length);
@@ -136,6 +144,19 @@ export class ViewerStage {
     this.reconcileDrafts();
     this.loadHistory();
     this.renderBig();
+  }
+  // Marks the AI-corrected sentences that contain a keyword of this broadcast and shows how many the whole record holds
+  // (a search in the box does not change the number).
+  markKeywords(items) {
+    const version = this.keywords.version; let found = 0;
+    for (const item of items) {
+      let hit = this.keywordHits.get(item.segment_id);
+      if (!hit || hit.version !== version || hit.text !== item.text || hit.corrected !== (item.ai_corrected === true))
+        this.keywordHits.set(item.segment_id, hit = { version, text: item.text, corrected: item.ai_corrected === true,
+          found: item.ai_corrected === true && this.keywords.matches(item.text).length > 0 });
+      this.nodeCache.get(item.segment_id)?.node.classList.toggle('keyword-hit', hit.found); if (hit.found) found++;
+    }
+    this.keywords.showCount(found);
   }
   async openBig() {
     if (!this.big.hidden) return;
@@ -291,6 +312,6 @@ export class ViewerStage {
     this.typing.set(item.segment_id, requestAnimationFrame(tick));
   }
   dispose() { this.closeBig({ restoreFocus: false }); document.removeEventListener('fullscreenchange', this.onFullscreen); document.removeEventListener('keydown', this.onKey);
-    this.disposed = true; this.request?.abort(); clearTimeout(this.retryTimer); this.reconcileRequest?.abort();
+    this.disposed = true; this.request?.abort(); clearTimeout(this.retryTimer); this.reconcileRequest?.abort(); this.keywords.dispose();
     for (const frame of this.typing.values()) cancelAnimationFrame(frame); this.typing.clear(); this.player.dispose(); this.element.remove(); }
 }

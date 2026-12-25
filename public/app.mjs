@@ -6,7 +6,6 @@ import { ViewerStage } from './viewer-stage.mjs';
 import { pollSnapshots, retryWithJitter } from './polling.mjs';
 import './display.mjs';
 import { CHANNELS, CHANNEL_IDS, committeeForChannel, channelNumber } from './committees.mjs';
-import { KeywordAlerts } from './keyword-alerts.mjs';
 
 const $ = selector => document.querySelector(selector);
 const ids = CHANNEL_IDS;
@@ -47,16 +46,6 @@ function watchChannels(next) {
   const signal = subscription.signal;
   retryWithJitter(() => refresh({ signal }), { signal }).catch(() => { if (!signal.aborted) connect(); });
 }
-// Keyword alerts may open a channel that is not selected yet; the two-channel limit still applies.
-function openChannel(id, segmentId) {
-  if (!selected.includes(id)) {
-    const result = toggleSelection(selected, id, streams.map(stream => stream.stream_id));
-    if (result.limited) { message('동시 시청은 2개까지 가능합니다. 선택한 방송 하나를 먼저 해제한 뒤 다시 눌러 주세요.'); return; }
-    watchChannels(result.ids);
-  }
-  stages.get(id)?.reveal(segmentId);
-}
-const alerts = new KeywordAlerts({ open: openChannel, channelName: id => committeeForChannel(id)?.name ?? id });
 const seoulToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
 const dayLabel = date => {
   const [year, month, day] = date.split('-').map(Number);
@@ -242,7 +231,8 @@ async function refresh({ signal = subscription?.signal } = {}) {
   }
 }
 function onEvent(event) {
-  if (['segment', 'live-segment'].includes(event.kind) && event.payload.ai_corrected === true) alerts.inspect(event.payload);
+  // Keyword alerts belong to each open broadcast panel and check only that broadcast's sentences (viewer-stage.mjs).
+  if (['segment', 'live-segment'].includes(event.kind) && event.payload.ai_corrected === true) stages.get(event.payload.stream_id)?.keywords.inspect(event.payload);
   if (event.kind === 'stream') {
     const previous = streams.find(stream => stream.stream_id === event.payload.stream_id);
     if (event.payload.deleted || previous?.broadcast_id !== event.payload.broadcast_id) {
