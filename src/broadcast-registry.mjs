@@ -59,6 +59,9 @@ export class BroadcastRegistry {
     const official = matches.find(item => item.kind === 'council');
     const id = existing?.id ?? createHash('sha256').update(candidate.video_id ? 'youtube:' + candidate.video_id : candidate.page_url).digest('hex');
     const metadata = Object.fromEntries(Object.entries(candidate).filter(([, value]) => value !== '' && value !== null && value !== undefined));
+    // When this agenda text was first read from the council site (2026-12-25). Discovery reads the same page every 30 seconds,
+    // so the time changes only with the text; otherwise every read would rebuild and publish the minutes again.
+    const agendaRead = metadata.agenda && metadata.agenda !== existing?.agenda ? { agenda_checked_ms: Date.now() } : {};
     return this.store.transaction(() => {
       for (const duplicate of matches.slice(1)) {
         this.db.prepare('UPDATE broadcast_sessions SET broadcast_id=? WHERE broadcast_id=?').run(id, duplicate.id);
@@ -67,10 +70,11 @@ export class BroadcastRegistry {
         for (const stream of this.store.streams().filter(stream => stream.broadcast_id === duplicate.id))
           this.store.saveStream({ ...stream, broadcast_id: id });
       }
-      return this.save({ ...existing, ...metadata, ...airTimes(existing, candidate, Date.now()), id, first_seen_ms: existing?.first_seen_ms ?? Date.now(), updated_ms: Date.now(),
+      return this.save({ ...existing, ...metadata, ...agendaRead, ...airTimes(existing, candidate, Date.now()), id, first_seen_ms: existing?.first_seen_ms ?? Date.now(), updated_ms: Date.now(),
         sources: [...new Set([...matches.flatMap(item => item.sources), ...candidate.sources])],
         ...(official && candidate.kind === 'youtube' ? {
           kind: official.kind, page_url: official.page_url, title: official.title, agenda: official.agenda,
+          ...(Number.isSafeInteger(official.agenda_checked_ms) ? { agenda_checked_ms: official.agenda_checked_ms } : {}),
           committee: official.committee, meeting_round: official.meeting_round, meeting_type: official.meeting_type,
           resolved_kind: official.resolved_kind, media_url: official.media_url,
           scheduled_at: official.scheduled_at || candidate.scheduled_at } : {}),
@@ -95,7 +99,7 @@ export class BroadcastRegistry {
     if (found) return this.save({ ...found, completed: false });
     const base = origin.part_title ?? origin.display_title ?? origin.title;
     const time = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
-    const fields = ['committee', 'meeting_round', 'meeting_type', 'agenda', 'kind', 'page_url', 'video_id', 'stream_id', 'resolved_kind', 'media_url', 'test_run'];
+    const fields = ['committee', 'meeting_round', 'meeting_type', 'agenda', 'agenda_checked_ms', 'kind', 'page_url', 'video_id', 'stream_id', 'resolved_kind', 'media_url', 'test_run'];
     const part = { ...Object.fromEntries(fields.filter(key => origin[key] !== undefined).map(key => [key, origin[key]])), sources: origin.sources ?? [],
       id: createHash('sha256').update('continuation:' + origin.id + ':' + date).digest('hex'), title: origin.title, continuation_of: origin.id,
       part_date: date, scheduled_at: date + ' ' + time, first_seen_ms: now, updated_ms: now, phase: 'live', completed: false, suspended: false };

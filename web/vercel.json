@@ -13,6 +13,10 @@
       "destination": "/minutes.html"
     },
     {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
       "source": "/api/viewer/:route*",
       "destination": "/api/viewer?route=:route*"
     }
@@ -209,6 +213,33 @@
     },
     {
       "source": "/minutes.mjs",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/minutes-list.mjs",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/about",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/about.html",
       "headers": [
         {
           "key": "Cache-Control",

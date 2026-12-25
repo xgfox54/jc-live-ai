@@ -22,6 +22,13 @@ const source = value => {
   return url.href;
 };
 const video = value => typeof value === 'string' && /^[A-Za-z0-9_-]{11}$/.test(value) ? value : fail();
+// A minutes file of the council's electronic minutes (record.council.jeju.kr, src/official-minutes.mjs).
+export const OFFICIAL_MINUTES_URL = /^https:\/\/record\.council\.jeju\.kr\/CLRecords\/Retrieval2\/index\.php\?hfile=[0-9A-Z]{8,24}\.html&daesu=\d{1,2}$/;
+const officialMinutes = value => {
+  const s = obj(value);
+  if (!OFFICIAL_MINUTES_URL.test(str(s.url, 300)) || !/^\d{4}-\d{2}-\d{2}$/.test(str(s.date, 10)) || typeof s.provisional !== 'boolean') fail();
+  return { url: s.url, title: str(s.title, 300), date: s.date, provisional: s.provisional };
+};
 // Official council replay playlists only; src/council.mjs councilReplay uses the same path rule.
 // Meetings held between sessions are filed under the session number with END ("/2026/455END/20261105_3_moon/").
 export const REPLAY_PATH = /^\/vod\/_definst_\/\/?\d{4}\/\d{1,4}(?:END)?\/[A-Za-z0-9_-]+\/playlist\.m3u8$/;
@@ -181,7 +188,11 @@ export function minutesSummary(value) {
     ...(s.duration_ms === undefined || s.duration_ms === null ? {} : { duration_ms: int(s.duration_ms) }),
     // On-air times of an ended meeting (first published sentence, end of recording), kept out the same way when absent.
     ...(s.first_speech_ms === undefined || s.first_speech_ms === null ? {} : { first_speech_ms: int(s.first_speech_ms) }),
-    ...(s.recorded_until_ms === undefined || s.recorded_until_ms === null ? {} : { recorded_until_ms: int(s.recorded_until_ms) }) };
+    ...(s.recorded_until_ms === undefined || s.recorded_until_ms === null ? {} : { recorded_until_ms: int(s.recorded_until_ms) }),
+    // Session, committee and a one-line summary for the list filters and groups (2026-12-25), kept out the same way when absent
+    // or empty. A whole minutes document passes its own fields again below, so its hash does not change.
+    ...Object.fromEntries([['meeting_round', 300], ['meeting_type', 300], ['committee', 300], ['overview', 260]]
+      .filter(([key]) => typeof s[key] === 'string' && s[key]).map(([key, max]) => [key, str(s[key], max)])) };
 }
 export function publicMinutes(value) {
   const s = obj(value); const summary = minutesSummary(s);
@@ -192,6 +203,10 @@ export function publicMinutes(value) {
   return { ...summary, segment_count: safe ? summary.segment_count : 0,
     pending_segment_count: int(s.pending_segment_count ?? 0), sources: list(s.sources, 16, source), meeting_round: str(s.meeting_round ?? '', 300),
     meeting_type: str(s.meeting_type ?? '', 300), committee: str(s.committee ?? '', 300), agenda: str(s.agenda ?? '', 30000),
+    // When the agenda was read from the council site, and the council's own minutes once published (2026-12-25). Left out when
+    // absent, so a document from an older publisher keeps its hash.
+    ...(s.agenda_checked_ms === undefined || s.agenda_checked_ms === null ? {} : { agenda_checked_ms: int(s.agenda_checked_ms) }),
+    ...(s.official_minutes === undefined || s.official_minutes === null ? {} : { official_minutes: officialMinutes(s.official_minutes) }),
     method: safe && s.method === 'grounded_ai' ? 'grounded_ai' : 'extractive_transcript',
     warnings: safe ? list(s.warnings, 20, v => str(v, 2000)) : ['AI 후보정이 완료된 공개 자료를 기다립니다.'],
     structured: optional(safe ? s.structured : null, value => {
@@ -228,7 +243,8 @@ export function publicMinutes(value) {
 // sentence-level transcript, the Markdown text, the internal notes and the summary sources, about 70% of a meeting's size
 // (2026-11-16: 364 KB of 5차 본회의 compressed, of which the page used 102 KB).
 const PAGE_FIELDS = ['id', 'title', 'scheduled_at', 'status', 'updated_ms', 'segment_count', 'session_count', 'duration_ms', 'publication_policy',
-  'sources', 'meeting_round', 'meeting_type', 'committee', 'agenda', 'warnings', 'gaps', 'participants', 'final_speakers', 'video_alignment', 'replay'];
+  'sources', 'meeting_round', 'meeting_type', 'committee', 'agenda', 'agenda_checked_ms', 'official_minutes', 'warnings', 'gaps', 'participants',
+  'final_speakers', 'video_alignment', 'replay'];
 export function minutesPage(document) {
   const paragraphs = document.paragraphs?.length ? document.paragraphs : document.transcript ?? [];
   // A citation names a recognition segment. It is pointed at the paragraph that contains the segment, so the page finds it by

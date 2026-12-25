@@ -15,6 +15,8 @@
 | 관리자 화면 | 접근키 인증, 방송 등록·수집, 전사문 검토·수정, 세부 설정, 동기화 점검 |
 | 자동 수집 | 공식 YouTube 채널·홈페이지의 신규 생방송 주소 발견·중복 제거·등록, 시작 감지, 원음 저장·전사, 종료 처리 |
 | 회의록 | 공식 안건·발언 발췌, 근거 인용을 대조한 AI 구조화 초안, 직접 편집·작업 재개, Markdown·JSON 내려받기 |
+| 회의록 찾기·인용 | 회기·위원회·연도 선택과 회기별 목록, 같은 회기 회의 이동, 문단 인용 복사, 의회 공식 회의록 링크(전자회의록 게시 후 자동 연결), Markdown 출처 머리말 |
+| 서비스 안내 | `/about`에 제공 기능, 정확도 측정 결과, 인용 방법, 자료 처리 기준, 기록 범위 안내 |
 | 전사 처리 | 방송별 세션·음성 대기열과 공유 GPU 워커, 누락 기록, 수정 이력 보존 |
 | 장애 대비 | 데스크탑 우선·랩탑 대기 자동 전환, 수집 PC가 바뀌어도 영상 시간 기준으로 이어서 전사 |
 | AI 후보정 | Ollama·OpenCodex 호환 프록시, 여러 연결 보관, 자동 후보 생성, 경고·선택 적용, 경고 없는 후보 자동 적용 선택 |
@@ -23,7 +25,7 @@
 
 기본 주소: 이용자 http://127.0.0.1:4320/ , 관리자 http://127.0.0.1:4320/admin
 
-회의록 주소: http://127.0.0.1:4320/minutes
+회의록 주소: http://127.0.0.1:4320/minutes , 서비스 안내: http://127.0.0.1:4320/about
 
 공개 웹사이트: https://jc-live.xgfox54.workers.dev/ , 공개 회의록: https://jc-live.xgfox54.workers.dev/minutes (Cloudflare). 이전 Vercel 사이트는 2026-12-17 삭제함.
 
@@ -90,6 +92,7 @@ node scripts/stop-live.mjs config.local.json
 | data/minutes/ | 방송별 회의록 Markdown·JSON |
 | data/backups/ | 매일 04:30 DB 백업(최신 14개). 다른 디스크 사본과 녹음 복사는 [운영 알림·감시·백업](docs/OPERATIONS-ALERTS.md) 참조 |
 | data/alerts.log | 감시 작업이 표시한 운영 알림 기록 |
+| data/official-minutes.json | 의회 전자회의록 목록 사본(회의별 공식 회의록 링크 연결용) |
 | config.local.json | PC별 경로와 실행 설정 |
 
 위 운영 자료는 Git과 소스 압축파일에서 제외. 기존 StreamRecord의 DB·키와 공유하지 않음.

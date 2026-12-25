@@ -214,7 +214,7 @@ export function createViewer(context) {
             || context.registry?.forSession(s.session_id) === broadcasts.get(s.stream_id)));
         return { health: deliveryHealth(context, CHANNEL_IDS, { states }).health, engine: engineStatus(scheduler) };
       } } : {}) });
-  const publicRegistry = context.registry && viewerMinutesRegistry(context.registry);
+  const publicRegistry = context.registry && viewerMinutesRegistry(context.registry, { publicOrigin: config.desktopLive?.publicOrigin });
   const snapshotCache = new Map();
   let snapshotBytes = 0;
   // The viewers of one meeting ask for the same page of its record; within historyCacheMs (desktop listener: 10 s) they share

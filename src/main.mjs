@@ -115,7 +115,7 @@ async function stop(reason = 'manual', error = null) {
   }, config.shutdownTimeoutMs ?? 150_000).unref();
   // New collection stops first, so no audio is taken after a handover while the other services close.
   await service.monitor.close(); await service.discovery.close(); await inputs.close(); service.opsAlerts.close();
-  await service.retention.close(); await service.finalSpeakers.close(); await service.videoAlignment.close(); await service.schedule.close(); await service.speakerDirectory.close(); await service.review.close(); await service.audioReview.close(); await service.modelManager.close(); await service.liveCorrection.close(); await service.correctionAI.close(); await inputs.close(); await scheduler.close();
+  await service.retention.close(); await service.officialMinutes.close(); await service.finalSpeakers.close(); await service.videoAlignment.close(); await service.schedule.close(); await service.speakerDirectory.close(); await service.review.close(); await service.audioReview.close(); await service.modelManager.close(); await service.liveCorrection.close(); await service.correctionAI.close(); await inputs.close(); await scheduler.close();
   service.minutes.flush(); await service.cloudSync.flush({ force: true });
   if (service.server.listening) await service.close(); else { await service.desktopLive?.close(); service.minutes.close(); } store.close();
 }
@@ -140,6 +140,8 @@ try {
     await service.desktopLive?.start();
     service.schedule.start();
     if (!config.manualMode) service.speakerDirectory.start(); else await service.speakerDirectory.load();
+    // Manual review reads the saved list only; it neither reads the council site nor changes meeting records.
+    if (!config.manualMode) service.officialMinutes.start(); else await service.officialMinutes.load();
     if (!config.manualMode) { service.monitor.start(); service.discovery.start(); service.cloudSync.start(); service.retention.start(); service.opsAlerts.start(); }
     markExit('running');
     process.stdout.write(JSON.stringify({ event: 'service.ready', url: 'http://127.0.0.1:' + service.server.address().port,

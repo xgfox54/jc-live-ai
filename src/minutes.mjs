@@ -3,9 +3,14 @@ import { resolve } from 'node:path';
 import { speakerText, speakerKey } from '../public/speakers.mjs';
 import { committeeForChannel } from '../public/committees.mjs';
 import { clockTime as time } from '../public/client-state.mjs';
+import { agendaNote, officialMinutesLabel } from '../public/minutes-list.mjs';
+import { OFFICIAL_MINUTES_URL } from '../web/lib/model.mjs';
 import { videoOffsets, videoShift } from './video-alignment.mjs';
 
 const clean = value => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+// The council's own minutes of the meeting (src/official-minutes.mjs), kept only in the form the public data check accepts.
+const officialLink = value => value && OFFICIAL_MINUTES_URL.test(value.url ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(value.date ?? '')
+  && typeof value.provisional === 'boolean' ? { url: value.url, title: clean(value.title).slice(0, 300), date: value.date, provisional: value.provisional } : null;
 const seoul = ms => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
 const groupKey = item => item.speaker_id ? speakerKey(item) : item.speaker_state === 'multiple' ? 'multiple:' + (item.speaker_ids ?? []).join('.') : item.speaker_state ?? 'none';
 export function paragraphsOf(transcript) {
@@ -134,6 +139,9 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
   const value = { id: record.id, title: record.display_title || record.title, sources: record.sources,
     scheduled_at: clean(record.scheduled_at) || (started ? seoul(started) + ' (수집 시작 시각)' : ''), meeting_round: record.meeting_round ?? '', meeting_type: record.meeting_type ?? '',
     committee, agenda: record.agenda ?? '', status: active ? 'in_progress' : 'draft',
+    // When the agenda was read from the council site and the council's own minutes, each only when known (2026-12-25).
+    ...(record.agenda && Number.isSafeInteger(record.agenda_checked_ms) ? { agenda_checked_ms: record.agenda_checked_ms } : {}),
+    ...(officialLink(record.official_minutes) ? { official_minutes: officialLink(record.official_minutes) } : {}),
     method: 'extractive_transcript', updated_ms: Date.now(), segment_count: transcript.length,
     // Earlier site versions accept only non-negative offsets in video_alignment.
     video_alignment: offsets.size && alignment.video_id ? { video_id: alignment.video_id, sessions: aligned.filter(item => item.offset_ms >= 0) } : null,
@@ -167,8 +175,9 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
     + [['일시', value.scheduled_at], ['회차', value.meeting_round], ['회의', value.meeting_type], ['소관', value.committee],
       ['발언자', participantList.length + '명' + (unassigned ? ' · 미확인 구간 ' + unassigned + '건' : '')], ['받아쓰기', transcript.length + '개 구간 · ' + paragraphs.length + '개 문단']]
       .map(([label, text]) => '- ' + label + ': ' + (clean(text) || '미확인')).join('\n')
-    + '\n\n출처:\n' + value.sources.map(url => '- ' + url).join('\n')
-    + '\n\n공식 심의 안건:\n' + (value.agenda || '공식 페이지에서 안건을 확인하지 못했습니다.')
+    + '\n\n출처:\n' + [...(value.official_minutes ? [officialMinutesLabel(value.official_minutes) + ' ' + value.official_minutes.url] : []), ...value.sources]
+      .map(url => '- ' + url).join('\n')
+    + '\n\n공식 심의 안건:\n' + (value.agenda ? value.agenda + '\n\n' + agendaNote(value) : '공식 페이지에서 안건을 확인하지 못했습니다.')
     + '\n\n## 1장 회의록\n\n' + chapter
     + '\n\n### 발언자\n\n' + (speakerLines.length ? speakerNote + '\n\n' + speakerLines.join('\n') : '정리할 발언이 아직 없습니다.')
     + '\n\n## 핵심 내용 요약\n\n' + keyPoints

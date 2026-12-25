@@ -28,6 +28,7 @@ git diff --check
 - check-osv.mjs는 web, cloudflare, worker 잠금 파일을 OSV에 조회하고 취약 버전이 있으면 종료 코드 1을 반환.
 - release-impact.mjs는 docs/·test/만 바뀐 경우 화면 재배포 불필요로 판정. 기준 커밋을 모르거나 미커밋 변경이 있으면 재배포 필요로 판정.
 - 전체 시험 기준 결과는 2026-12-23 데스크톱 494개 중 493개 통과, 1개 건너뜀.
+- 2026-12-25 회의록 찾기·인용·서비스 안내 변경 작업 사본(실행 파일·모델 없음): 500개 중 494개 통과, 6개 건너뜀.
 
 ## GitHub 반영
 
@@ -56,6 +57,8 @@ GitHub CI는 Linux에서 Node 시험과 의존성 조회만 실행. GPU 전사, 
 5. 작업자 변경 적용. scripts/build-worker.ps1 -Backend cuda로 빌드(랩탑용은 -Portable -CudaArchitectures 75 추가). 기존 bin/cuda/jc-live-worker.exe는 파일 이름 끝에 날짜를 넣어 보존하고 새 파일로 교체한 뒤 4번 절차로 엔진 재시작.
 6. 랩탑 반영. 랩탑 data/standby/state.json의 role이 desktop(대기)인지 확인. 바뀐 파일을 백업한 뒤 교체하고 SHA-256 비교, 보안 시험 실행.
 7. 공개 확인. 사이트 200 응답, 응답 헤더 X-JC-Active-Processor의 desktop 값, 실시간 연결과 회의록 조회 확인.
+
+게시 자료 형식이 바뀐 배포는 3번(Worker)을 4번(엔진)보다 먼저 적용. 이전 Worker는 새 필드를 지운 내용으로 게시 해시를 계산해 새 엔진의 게시를 거부함. 새 Worker는 이전 형식 게시(랩탑 대기 엔진 포함)도 받음. 해당 변경: 2026-12-25 회의록 목록의 회기·위원회·한 줄 요약, 회의록의 `official_minutes`·`agenda_checked_ms`. 같은 변경의 SEGMENT_SCHEMA 6은 엔진 재시작 뒤 첫 게시에서 기존 회의록 Markdown(출처 머리말)을 모두 한 번 다시 보냄.
 
 ## 게시 차단 점검·재개
 

@@ -80,6 +80,7 @@ export function generateConfig(source) {
     ...headers,
     { src: '^/$', dest: '/index.html' },
     { src: '^/minutes$', dest: '/minutes.html' },
+    { src: '^/about$', dest: '/about.html' },
     { src: '^/api/viewer/(.*)$', dest: '/api/viewer?route=$1' },
     { handle: 'filesystem' },
     { src: '/(.*)', status: 404, headers: { 'Cache-Control': 'no-store' } },

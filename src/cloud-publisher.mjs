@@ -4,9 +4,12 @@ import { gzipSync } from 'node:zlib';
 import { viewerSnapshot, viewerSegment } from './viewer.mjs';
 import { budgetYears } from './budget-year.mjs';
 // Version of the public archive text. 4 (2026-12-16) writes 민선 9기 (src/heard-terms.mjs); 5 (2026-12-16) drops the invented
-// '이 시각 세계였습니다' (src/silence-filter.mjs). An archive published under an earlier version is built again once and sent
-// only where its text changed.
-const SEGMENT_SCHEMA = 5;
+// '이 시각 세계였습니다' (src/silence-filter.mjs); 6 (2026-12-25) starts the Markdown download with its source and version
+// (src/viewer-minutes.mjs sourceHeader). An archive published under an earlier version is built again once and sent only where
+// its text changed.
+const SEGMENT_SCHEMA = 6;
+// Index fields taken into the summary kept with a published archive without sending the archive again.
+const LISTED_FIELDS = ['duration_ms', 'segment_count', 'first_speech_ms', 'recorded_until_ms', 'meeting_round', 'meeting_type', 'committee', 'overview'];
 import { viewerMinuteList, viewerMinutes } from './viewer-minutes.mjs';
 import { publicationContentHash } from '../web/lib/publication-protocol.mjs';
 import { PublicationControl, validatePublicationSettings } from './publication-control.mjs';
@@ -190,7 +193,7 @@ export class CloudPublisher {
           && !this.control.outbox(summary.id)) {
           // The index lists the summary kept with each published archive. A meeting length added or changed since then is taken
           // into that summary; the archive itself is unchanged and is not sent again.
-          const listed = ['duration_ms', 'segment_count', 'first_speech_ms', 'recorded_until_ms'].filter(key => previous.summary[key] !== summary[key]);
+          const listed = LISTED_FIELDS.filter(key => previous.summary[key] !== summary[key]);
           if (listed.length) {
             this.remember(summary.id, { ...previous, summary: { ...previous.summary, ...Object.fromEntries(listed.map(key => [key, summary[key]])) } });
             changed = true;
@@ -205,7 +208,8 @@ export class CloudPublisher {
         // back the meetings listed after it (2026-11-14: one refused replay link ended every pass before the later archives).
         try {
           // The archived sentences get the same budget-year spelling as the minutes (src/budget-year.mjs).
-          const document = viewerMinutes(this.registry, summary.id); const segments = budgetYears(this.registry.segments(summary.id).map(viewerSegment).filter(Boolean),
+          const document = viewerMinutes(this.registry, summary.id, { publicOrigin: this.config?.desktopLive?.publicOrigin });
+          const segments = budgetYears(this.registry.segments(summary.id).map(viewerSegment).filter(Boolean),
             this.registry.get(summary.id)?.agenda, row => row.text, (row, text) => ({ ...row, text }));
           // The list is read before the pass and can still show a meeting that ended while earlier archives were sent;
           // the document is rebuilt now, so the index entry takes its status from the document (2026-11-13).

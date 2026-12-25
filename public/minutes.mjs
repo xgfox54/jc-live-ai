@@ -2,8 +2,11 @@ import './display.mjs';
 import { speakerText, speakerColor, speakerKey } from './speakers.mjs';
 import { newestMeetingsFirst, engineFromStatus, showEngineStatus, clockTime as time, hoursMinutes } from './client-state.mjs';
 import { createLiveTransport } from './live-transport.mjs';
+import { listFilters, filterMeetings, groupBySession, sameSession, meetingName, agendaNote, officialMinutesLabel, officialMinutesHref, citationText } from './minutes-list.mjs';
 const $ = selector => document.querySelector(selector);
 let selected = ''; let request = 0; let view = 'chapter'; let current = null; let replay = null; let loading = null;
+// The meeting list as last received, and the list filters chosen on this page (2026-12-25).
+let meetings = []; const filters = { session: '', committee: '', year: '' };
 // The last meetings opened stay in memory: going back to one shows it at once, and it is drawn again only when the server
 // has a newer version.
 const opened = new Map();
@@ -41,7 +44,7 @@ async function get(path, { signal, onRetry } = {}) {
   }
 }
 const dots = () => { const node = element('span', undefined, 'processing-dots'); node.setAttribute('aria-hidden', 'true'); for (let i = 0; i < 3; i++) node.append(element('span', '.')); return node; };
-const titleOf = id => document.querySelector('[data-minutes="' + id + '"] strong')?.textContent || '회의록';
+const titleOf = id => meetings.find(item => item.id === id)?.title || document.querySelector('[data-minutes="' + id + '"] strong')?.textContent || '회의록';
 // Loading and empty states replace the previous meeting at once, so a choice never leaves the page unchanged.
 function showState(heading, message, { busy = false } = {}) {
   const line = element('p', message, 'help'); if (busy) line.append(dots());
@@ -69,6 +72,8 @@ function quoteBlock(item, value, names) {
     const link = element('a', '발언 링크', 'video-link');
     link.href = meetingUrl(value.id, item.segment_id);
     label.append(' ', link);
+    const copy = element('button', '인용 복사', 'evidence'); copy.type = 'button'; copy.setAttribute('aria-label', '이 문단 인용 복사');
+    copy.addEventListener('click', () => copyCitation(block, item, value, names, copy)); label.append(' ', copy);
   }
   const video = value.video_alignment?.video_id;
   if (item.video_time && replayUrl(value)) {
@@ -80,6 +85,34 @@ function quoteBlock(item, value, names) {
     link.href = 'https://www.youtube.com/watch?v=' + video + '&t=' + Math.floor(item.start_ms / 1000) + 's'; label.append(' ', link);
   }
   block.append(label, element('p', item.text, 'quote-text')); return block;
+}
+// Copies the paragraph with its speaker, meeting, time and link. Where the browser refuses, the text is shown for copying by hand.
+async function copyCitation(block, item, value, names, button) {
+  const text = citationText({ text: item.text, speaker: speakerText(item, names), meeting: meetingName(value),
+    date: String(value.scheduled_at ?? '').slice(0, 10), time: (item.video_time ? '영상 ' : '수집 경과 ') + time(item.start_ms),
+    url: meetingUrl(value.id, item.segment_id).href });
+  block.querySelector('.citation-fallback')?.remove();
+  if (await writeClipboard(text)) {
+    announce('인용문을 복사했습니다.'); button.textContent = '복사했습니다';
+    setTimeout(() => { button.textContent = '인용 복사'; }, 2000); return;
+  }
+  const fallback = element('div', undefined, 'citation-fallback'); const area = element('textarea');
+  area.value = text; area.readOnly = true; area.rows = 4; area.setAttribute('aria-label', '인용문');
+  fallback.append(element('p', '브라우저가 자동 복사를 막았습니다. 아래 인용문을 선택해 복사해 주세요.', 'help'), area);
+  block.append(fallback); area.focus(); area.select(); announce('브라우저가 자동 복사를 막았습니다. 인용문을 직접 복사해 주세요.');
+}
+async function writeClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* a browser without clipboard access tries the older way */ }
+  const area = element('textarea', undefined, 'copy-buffer'); area.value = text; area.setAttribute('readonly', ''); area.setAttribute('aria-hidden', 'true');
+  document.body.append(area); area.select();
+  let copied = false; try { copied = document.execCommand('copy'); } catch { copied = false; }
+  area.remove(); return copied;
+}
+function announce(message) { const status = $('#copy-status'); status.textContent = ''; setTimeout(() => { status.textContent = message; }, 50); }
+// The council's own minutes of the meeting, opened in a new tab.
+function officialLink(official, text) {
+  const href = officialMinutesHref(official); if (!href) return null;
+  const link = element('a', text); link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer'; return link;
 }
 function stopReplay() {
   replay?.hls?.destroy(); replay = null;
@@ -164,7 +197,20 @@ function renderHead(value) {
   for (const [extension, label] of [['md', 'Markdown 내려받기'], ['json', 'JSON 내려받기']]) {
     const link = element('a', label); link.href = '/api/viewer/minutes/' + value.id + '.' + extension; link.download = ''; downloads.append(link);
   }
+  const official = officialLink(value.official_minutes, officialMinutesLabel(value.official_minutes)); if (official) downloads.append(official);
   head.append(downloads);
+  // Moves between the meetings of the same session in the order they were held (2026-12-25).
+  const peers = sameSession(meetings, value.id);
+  if (peers.length > 1) {
+    const label = element('label', '같은 회기 회의', 'same-session'); const chooser = element('select'); chooser.id = 'same-session';
+    for (const item of peers) chooser.append(new Option(String(item.scheduled_at ?? '').slice(5, 10).replace('-', '.') + ' ' + item.title, item.id));
+    chooser.value = value.id;
+    chooser.addEventListener('change', () => {
+      const url = meetingUrl(chooser.value); if (url.href !== location.href) history.pushState(null, '', url);
+      select(chooser.value, true);
+    });
+    label.append(chooser); head.append(label);
+  }
 }
 function renderChapter(value, names) {
   const panel = $('#panel-chapter'); panel.replaceChildren();
@@ -186,6 +232,7 @@ function renderChapter(value, names) {
     }
   } else appendSummaryState(panel, value, '전체 요약');
   panel.append(element('h3', '공식 심의 안건'), element('p', value.agenda || '공식 페이지에서 안건을 확인하지 못했습니다.', 'preserve-lines'));
+  if (value.agenda) panel.append(element('p', agendaNote(value), 'help'));
   panel.append(element('h3', '발언자'));
   if (!participants.length) panel.append(element('p', '정리할 발언이 아직 없습니다.', 'help'));
   else {
@@ -205,12 +252,15 @@ function renderChapter(value, names) {
     panel.append(list);
   }
   const links = element('div', undefined, 'source-links');
+  const official = officialLink(value.official_minutes, officialMinutesLabel(value.official_minutes) + ' · ' + (value.official_minutes?.title ?? ''));
+  if (official) links.append(official);
   for (const source of value.sources) {
     let url; try { url = new URL(source); } catch { continue; }
     if (url.protocol !== 'https:') continue;
     const link = element('a', source); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; links.append(link);
   }
   panel.append(element('h3', '출처'), links);
+  if (!official && value.status === 'draft') panel.append(element('p', '의회 공식 회의록이 전자회의록 누리집에 올라오면 이곳에 링크를 추가합니다.', 'help'));
   const notes = element('details', undefined, 'minutes-notes'); notes.append(element('summary', '기록 범위 안내 ' + value.warnings.length + '건'));
   const warnings = element('ul'); for (const warning of value.warnings) warnings.append(element('li', warning)); notes.append(warnings);
   const reasons = { process_restart: '서버 재시작', queue_overflow: '전사 대기 초과', inference_failed: '음성 인식 실패',
@@ -300,9 +350,10 @@ function meetingUrl(id, segment) {
 function openLocation() {
   const query = new URLSearchParams(location.search);
   const wanted = query.get('meeting');
-  const buttons = [...document.querySelectorAll('[data-minutes]')];
-  const button = buttons.find(item => item.dataset.minutes === wanted) ?? buttons[0];
-  if (button) return select(button.dataset.minutes, Boolean(wanted && button.dataset.minutes === wanted), query.get('segment'));
+  // A linked meeting opens even when the list filters hide it; otherwise the first meeting shown.
+  const found = meetings.find(item => item.id === wanted);
+  const id = found?.id ?? document.querySelector('[data-minutes]')?.dataset.minutes ?? meetings[0]?.id;
+  if (id) return select(id, Boolean(found), query.get('segment'));
 }
 window.addEventListener('popstate', openLocation);
 async function select(id, navigate = false, segment = null) {
@@ -334,25 +385,56 @@ async function select(id, navigate = false, segment = null) {
 async function refresh() {
   $('#reload').disabled = true;
   try {
-    const items = newestMeetingsFirst((await get('/api/viewer/minutes', { onRetry: () => { if (!current && !selected)
+    meetings = newestMeetingsFirst((await get('/api/viewer/minutes', { onRetry: () => { if (!current && !selected)
       showState('회의록을 불러오는 중입니다', '연결이 원활하지 않아 회의 목록을 자동으로 다시 받고 있습니다', { busy: true }); } })).items);
-    const list = $('#minutes-list'); list.replaceChildren();
-    if (!items.length) { list.append(element('p', '작성된 회의록이 없습니다.', 'help')); showState('열람할 회의록이 아직 없습니다', '방송이 등록되고 수집이 시작되면 회의록이 추가됩니다.'); }
-    for (const item of items) {
+    renderFilters(); renderList();
+    if (!meetings.length) showState('열람할 회의록이 아직 없습니다', '방송이 등록되고 수집이 시작되면 회의록이 추가됩니다.');
+    else await openLocation();
+    $('#minutes-notice').textContent = meetings.length ? '회의록 ' + meetings.length + '건을 불러왔습니다.' : '수집이 시작되면 회의록을 자동으로 작성합니다.';
+  } finally { $('#reload').disabled = false; }
+}
+// Session, committee and year choices with their meeting counts. A choice the new list no longer has is cleared.
+function renderFilters() {
+  const options = listFilters(meetings);
+  for (const [key, empty] of [['session', '전체 회기'], ['committee', '전체 위원회'], ['year', '전체 연도']]) {
+    const field = $('#filter-' + key); field.replaceChildren(new Option(empty, ''));
+    for (const option of options[key === 'session' ? 'sessions' : key === 'committee' ? 'committees' : 'years'])
+      field.append(new Option(option.label + ' (' + option.count + ')', option.value));
+    if (![...field.options].some(option => option.value === filters[key])) filters[key] = '';
+    field.value = filters[key];
+  }
+  $('#minutes-filters').hidden = meetings.length < 2;
+}
+// The list shows the chosen meetings in session groups, the latest session first. The meeting being read stays selected even
+// when the filters hide it.
+function renderList() {
+  const list = $('#minutes-list'); list.replaceChildren();
+  if (!meetings.length) { list.append(element('p', '작성된 회의록이 없습니다.', 'help')); $('#filter-count').textContent = ''; return; }
+  const shown = filterMeetings(meetings, filters);
+  const filtered = Boolean(filters.session || filters.committee || filters.year);
+  $('#filter-count').textContent = filtered ? '회의 ' + shown.length + '건 표시 · 전체 ' + meetings.length + '건' : '회의 ' + meetings.length + '건';
+  $('#filter-reset').hidden = !filtered;
+  if (!shown.length) { list.append(element('p', '조건에 맞는 회의가 없습니다. 선택을 바꾸거나 초기화해 주세요.', 'help')); return; }
+  for (const group of groupBySession(shown)) {
+    const section = element('section', undefined, 'minutes-group'); const heading = element('h3', group.label + ' · ' + group.items.length + '건', 'minutes-group-title');
+    section.append(heading);
+    for (const item of group.items) {
       const button = element('button', undefined, 'secondary minutes-item'); button.dataset.minutes = item.id;
       button.setAttribute('aria-pressed', String(item.id === selected));
       button.append(element('strong', item.title), element('span', (item.scheduled_at || '일시 미확인') + ' · ' + (item.status === 'in_progress' ? 'AI 회의록 작성 중' : 'AI 회의록 초안')
         + (Number.isSafeInteger(item.duration_ms) ? ' · ' + hoursMinutes(item.duration_ms) : ''), 'help'));
+      if (item.overview) button.append(element('span', item.overview, 'minutes-overview'));
       button.addEventListener('click', () => {
         const url = meetingUrl(item.id);
         if (url.href !== location.href) history.pushState(null, '', url);
         select(item.id, true);
-      }); list.append(button);
+      }); section.append(button);
     }
-    if (items.length) await openLocation();
-    $('#minutes-notice').textContent = items.length ? '회의록 ' + items.length + '건을 불러왔습니다.' : '수집이 시작되면 회의록을 자동으로 작성합니다.';
-  } finally { $('#reload').disabled = false; }
+    list.append(section);
+  }
 }
+for (const key of ['session', 'committee', 'year']) $('#filter-' + key).addEventListener('change', event => { filters[key] = event.target.value; renderList(); });
+$('#filter-reset').addEventListener('click', () => { Object.assign(filters, { session: '', committee: '', year: '' }); renderFilters(); renderList(); $('#filter-session').focus(); });
 $('#reload').addEventListener('click', refresh); refresh();
 // The engine indicator is checked when the page opens and when it becomes visible again, at most once a minute.
 const liveTransport = createLiveTransport(); let engineChecked = -Infinity;

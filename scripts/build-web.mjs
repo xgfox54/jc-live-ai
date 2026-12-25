@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { committees } from '../public/committees.mjs';
 
 export const assets = ['index.html', 'app.mjs', 'style.css', 'player.mjs', 'sync.mjs', 'client-state.mjs', 'subscription.mjs', 'live-transport.mjs', 'live-transport.json',
-  'viewer-stage.mjs', 'transcripts.mjs', 'selection.mjs', 'icon-192.png', 'logo-jc-live.png', 'og-image.png', 'minutes.html', 'minutes.mjs', 'polling.mjs', 'display.mjs',
+  'viewer-stage.mjs', 'transcripts.mjs', 'selection.mjs', 'icon-192.png', 'logo-jc-live.png', 'og-image.png', 'minutes.html', 'minutes.mjs', 'minutes-list.mjs',
+  'about.html', 'polling.mjs', 'display.mjs',
   'JejuGothic-Regular.ttf', 'Pretendard-SemiBold.woff2', 'JejuGothic-OFL.txt', 'Pretendard-OFL.txt', 'speakers.mjs',
   'committees.mjs', 'committee-members.mjs', 'keyword-alerts.mjs', 'hls.light.min.mjs', 'HLSJS-LICENSE.txt',
   ...new Set(committees.flatMap(c => c.members.map(m => m.photo.slice(1))))];

@@ -17,7 +17,7 @@ export async function buildCloudflare({ directory = fileURLToPath(new URL('./pub
   const globalHeaders = Object.fromEntries(source.headers[0].headers.map(h => [h.key, h.value]));
   delete globalHeaders['Cache-Control'];
   const rules = ['/*', ...Object.entries(globalHeaders).map(([key, value]) => `  ${key}: ${value}`)];
-  for (const path of ['/', '/minutes', ...assets.map(name => '/' + name)]) {
+  for (const path of ['/', '/minutes', '/about', ...assets.map(name => '/' + name)]) {
     const longCache = /\.(?:ttf|woff2|png)$/.test(path);
     rules.push(path, '  ! Cache-Control', '  Cache-Control: ' + (longCache ? 'public, max-age=86400' : 'no-cache, must-revalidate'));
     // The link preview image is loaded by chat apps and other sites, so it is the one asset allowed cross-origin.

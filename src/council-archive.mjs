@@ -73,6 +73,7 @@ export class ArchiveEnricher {
       const current = this.registry.get(record.id); if (!current) continue;
       if (best) {
         this.registry.save({ ...current, ...best.metadata, metadata_source: 'council_archive', archive_checked_ms: this.now(),
+          ...(best.metadata.agenda && best.metadata.agenda !== current.agenda ? { agenda_checked_ms: this.now() } : {}),
           sources: [...new Set([...current.sources, best.row.page_url])] });
         filled.add(record.id);
       } else this.registry.save({ ...current, archive_checked_ms: this.now() });
