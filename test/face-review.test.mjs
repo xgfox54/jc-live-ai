@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clipSpeaker, faceNames, enrollFaces, pickSentences } from '../src/face-review.mjs';
 import { replayVideoSegments } from '../src/council.mjs';
+import { personKey } from '../src/person-key.mjs';
 
 const track = (key, similarity, talking, size = 0.12, second = 0.2) => ({ best: { key, similarity }, second: { key: 'person:member:other', similarity: second }, talking, size, vector: [1, 0] });
 const people = { 'person:member:이정한': { name: '이정한', role: 'member', title: '의원' }, 'person:official:강애숙': { name: '강애숙', role: 'official', title: '경제활력국장' } };
@@ -22,6 +23,9 @@ test('a voice group takes the person most of its checked sentences show talking,
     { segment_id: 'c', tracks: [track('person:member:이정한', 0.6, -1)] }];
   const names = faceNames(clips, features, people);
   assert.equal(names.a.via, 'sentence'); assert.equal(names.d.name, '강애숙'); assert.equal(names.d.via, 'group'); assert.equal(names.c.name, '강애숙');
+  // Named sentences take the review's person key; the reference key is kept beside it (2026-12-25).
+  assert.equal(names.a.key, personKey('강애숙')); assert.equal(names.d.key, personKey('강애숙')); assert.equal(names.a.face_key, 'person:official:강애숙');
+  assert.match(names.a.key, /^[A-Za-z0-9-]{0,40}:[1-8]$/);
   // Two people talking in a group's checked sentences: neither reaches 70%, so the group stays unnamed.
   const split = faceNames([...clips, { segment_id: 'c', tracks: [track('person:member:이정한', 0.6, 1)] }].slice(1), features, people);
   assert.equal(split.d, undefined); assert.equal(split.b.name, '강애숙');

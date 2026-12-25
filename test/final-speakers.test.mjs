@@ -6,6 +6,7 @@ import { ReviewService } from '../src/review.mjs';
 import { FinalSpeakerReview, identityAnchors, validateAssignments, finalReadiness, resolveName, SETTLE_MS, candidatesFor, presidingOfficers, CAPTURE_WAIT } from '../src/final-speakers.mjs';
 import { peopleCandidates, streamRecordPeople } from '../src/people-reference.mjs';
 import { buildMinutes } from '../src/minutes.mjs';
+import { personKey } from '../src/person-key.mjs';
 import { publicMinutes } from '../web/lib/model.mjs';
 import { speakerText } from '../public/speakers.mjs';
 
@@ -482,6 +483,8 @@ test('talking faces name sentences still without a name, report disagreements an
     assert.deepEqual(result.face_conflicts.map(item => [item.segment_id, item.current_name, item.face_name]), [[ids[1], '이경심', '강애숙']]);
     // A sentence no rule names takes the talking face; the listening member is not taken for the speaker.
     assert.equal(result.assignments[ids[2]].name, '강애숙'); assert.equal(result.assignments[ids[2]].method, 'face'); assert.equal(result.face_assigned, 1);
+    // The face-named sentence takes the person key the rest of the review uses (2026-12-25).
+    assert.equal(result.assignments[ids[2]].key, personKey('강애숙')); assert.equal(result.assignments[ids[2]].face_key, 'person:official:강애숙');
     // The self-introduced member's talking face is kept for later meetings.
     const profiles = f.review.get('face-profiles').people;
     assert.deepEqual(Object.keys(profiles), ['person:member:이경심']); assert.deepEqual(profiles['person:member:이경심'].vectors[0].vector, [0.6, 0.8]);

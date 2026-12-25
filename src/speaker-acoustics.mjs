@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { spawn, execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { personKey } from './person-key.mjs';
 
 // v2 (2026-12-15): recordings over six hours in equal windows, per-sentence voice changes (turns).
 export const ACOUSTIC_METHOD = 'offline-pyannote-windowed-v2';
@@ -210,7 +211,7 @@ export function profileMatches(features, profiles, roster, { threshold = .8, mar
       return { name, score: (top[0] + top[1]) / 2 }; }).sort((a, b) => b.score - a.score);
     const best = scored[0]; if (!best || best.score < threshold || best.score - (scored[1]?.score ?? 0) < margin) continue;
     const person = allowed.get(best.name);
-    out[f.segment_id] = { name: person.name, role: person.role, title: person.title, key: 'person-' + createHash('sha256').update(JSON.stringify(person.name)).digest('hex').slice(0, 24) + ':1',
+    out[f.segment_id] = { name: person.name, role: person.role, title: person.title, key: personKey(person.name),
       evidence_id: 'profile:' + f.segment_id, method: 'earlier-meeting-voice', similarity: Math.round(best.score * 1000) / 1000 };
   }
   return out;

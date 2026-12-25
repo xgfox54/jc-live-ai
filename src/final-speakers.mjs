@@ -5,6 +5,7 @@ import { committees } from '../public/committees.mjs';
 import { acousticOverlay, voiceCandidates, groupNames, groupIdentities, sentenceParts, updateProfiles, profileMatches } from './speaker-acoustics.mjs';
 import { faceNames, enrollFaces } from './face-review.mjs';
 import { decisionOverlay } from './speaker-decisions.mjs';
+import { personKey } from './person-key.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const parse = value => JSON.parse(value.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
@@ -365,7 +366,7 @@ export function validateAssignments(raw, batch, rows, people, anchors) {
     if (!person || !anchor) continue;
     if (anchor.kind !== 'chair' && exchangeEnded(anchor, index, rows, anchors)) continue;
     result[item.id] = { name: person.name, role: person.role, title: person.title,
-      key: 'person-' + hash(person.name).slice(0, 24) + ':1', evidence_id: anchor.id, quote: anchor.quote, evidence_kind: anchor.kind };
+      key: personKey(person.name), evidence_id: anchor.id, quote: anchor.quote, evidence_kind: anchor.kind };
   }
   return result;
 }

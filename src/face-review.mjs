@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { replaySegment, replayVideoSegments } from './council.mjs';
 import { speakerReviewPython, speakingCapture } from './speaker-acoustics.mjs';
 import { videoOffsets, videoShift } from './video-alignment.mjs';
+import { personKey } from './person-key.mjs';
 
 // Face check of the post-meeting speaker review (2026-12-19). Two seconds of the council replay around a sentence (picture at
 // 25 frames per second and its sound) go to worker/face_review.py, which finds the faces (YuNet), names them against the
@@ -43,6 +44,9 @@ export function clipSpeaker(clip, rules = FACE_RULES) {
 }
 // Names from the face check: each checked sentence its own talking face, and a voice group the person most of its checked
 // sentences show talking (at least two of them and 70%). people maps a reference key to { name, role, title }.
+// A named sentence takes the person key of the rest of the review (src/person-key.mjs); the reference key stays in face_key.
+// Before 2026-12-25 the reference key (person:<role>:<name>) was the sentence key, and the public data check refused the
+// minutes of 15 meetings.
 export function faceNames(clips, features, people, rules = FACE_RULES) {
   const out = {}; const cluster = new Map((features ?? []).map(feature => [feature.segment_id, feature]));
   const votes = new Map();
@@ -51,7 +55,7 @@ export function faceNames(clips, features, people, rules = FACE_RULES) {
     const feature = cluster.get(clip.segment_id);
     if (feature) { const list = votes.get(feature.cluster) ?? []; list.push(person ? speaker.key : null); votes.set(feature.cluster, list); }
     if (!person) continue;
-    out[clip.segment_id] = { ...person, key: speaker.key, method: 'face', similarity: speaker.similarity, talking: speaker.talking, via: 'sentence' };
+    out[clip.segment_id] = { ...person, key: personKey(person.name), face_key: speaker.key, method: 'face', similarity: speaker.similarity, talking: speaker.talking, via: 'sentence' };
   }
   for (const [group, list] of votes) {
     const decided = list.filter(Boolean); if (decided.length < rules.groupVotes) continue;
@@ -60,7 +64,7 @@ export function faceNames(clips, features, people, rules = FACE_RULES) {
     if (count < rules.groupVotes || count / decided.length < rules.groupShare) continue;
     for (const feature of features) {
       if (feature.cluster !== group || out[feature.segment_id] || !(clean(feature) || feature.purity >= rules.assignPurity)) continue;
-      out[feature.segment_id] = { ...people[key], key, method: 'face', via: 'group', group, votes: count, checked: decided.length };
+      out[feature.segment_id] = { ...people[key], key: personKey(people[key].name), face_key: key, method: 'face', via: 'group', group, votes: count, checked: decided.length };
     }
   }
   return out;

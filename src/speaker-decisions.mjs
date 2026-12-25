@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './validate.mjs';
 import { cosine } from './speaker-acoustics.mjs';
 import { peopleCandidates } from './people-reference.mjs';
+import { personKey } from './person-key.mjs';
 
 export const personIdentity = (person, evidence = {}) => ({ name: person.name, role: person.role, title: person.title ?? '',
-  key: 'person-' + createHash('sha256').update(JSON.stringify(person.name)).digest('hex').slice(0, 24) + ':1', ...evidence });
+  key: personKey(person.name), ...evidence });
 export function decisionOverlay(result, decisions, rows) {
   const versions = new Map(rows.map(row => [row.segment_id, row.version]));
   const assignments = { ...(result?.assignments ?? {}) }; let changed = false;

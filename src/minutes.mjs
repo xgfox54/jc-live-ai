@@ -6,8 +6,12 @@ import { clockTime as time } from '../public/client-state.mjs';
 import { agendaNote, officialMinutesLabel } from '../public/minutes-list.mjs';
 import { OFFICIAL_MINUTES_URL } from '../web/lib/model.mjs';
 import { videoOffsets, videoShift } from './video-alignment.mjs';
+import { personKey } from './person-key.mjs';
 
 const clean = value => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+// Face names stored before 2026-12-25 carry the face reference key (person:<role>:<name>). They take the person key the rest
+// of the review gives that name, so the speaker number is a number and the person is listed once.
+const identityKey = identity => !identity?.key ? null : identity.key.startsWith('person:') && identity.name ? personKey(identity.name) : identity.key;
 // The council's own minutes of the meeting (src/official-minutes.mjs), kept only in the form the public data check accepts.
 const officialLink = value => value && OFFICIAL_MINUTES_URL.test(value.url ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(value.date ?? '')
   && typeof value.provisional === 'boolean' ? { url: value.url, title: clean(value.title).slice(0, 300), date: value.date, provisional: value.provisional } : null;
@@ -71,9 +75,9 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
     if (!finalReview) continue;
     const identity = finalReview.assignments[item.segment_id];
     item.speaker_name = identity?.name ?? null; item.speaker_role = identity?.role ?? null;
-    item.speaker_key = identity?.key ?? null;
+    item.speaker_key = identityKey(identity);
     // Final identity is a separate overlay; stored diarization and raw text are unchanged.
-    item.speaker_id = identity ? 1 + parseInt(identity.key.slice(7, 9), 16) % 8 : null;
+    item.speaker_id = item.speaker_key ? 1 + parseInt(item.speaker_key.slice(7, 9), 16) % 8 : null;
   }
   // A sentence split at a change of voice after the meeting is shown as its parts, each with its own speaker (2026-12-15).
   const sourceStart = new Map(segments.map(segment => [segment.segment_id, segment.start_ms]));
@@ -81,9 +85,10 @@ export function buildMinutes(record, sessions, segments, gaps, extras = {}) {
     const parts = finalReview.parts[item.segment_id];
     if (!Array.isArray(parts) || parts.length < 2) return [item];
     const shift = item.start_ms - sourceStart.get(item.segment_id);
-    return parts.map((part, index) => ({ ...item, part: index, start_ms: part.start_ms + shift, end_ms: part.end_ms + shift, text: part.text,
-      speaker_name: part.name ?? null, speaker_role: part.role ?? null, speaker_key: part.key ?? null,
-      speaker_id: part.key ? 1 + parseInt(part.key.slice(7, 9), 16) % 8 : null, speaker_state: part.key ? 'assigned' : 'unknown' }));
+    return parts.map((part, index) => { const key = identityKey(part);
+      return { ...item, part: index, start_ms: part.start_ms + shift, end_ms: part.end_ms + shift, text: part.text,
+        speaker_name: part.name ?? null, speaker_role: part.role ?? null, speaker_key: key,
+        speaker_id: key ? 1 + parseInt(key.slice(7, 9), 16) % 8 : null, speaker_state: key ? 'assigned' : 'unknown' }; });
   });
   const paragraphs = paragraphsOf(expanded);
   const words = new Map();
