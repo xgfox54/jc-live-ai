@@ -70,6 +70,8 @@ GitHub CI는 Linux에서 Node 시험과 의존성 조회만 실행. GPU 전사, 
 
 queued, blocked_reason, metrics 확인. 인증·소유권·한도 원인을 해결하기 전 재개 금지. 원인을 해결하고 게시자를 정상 중지한 뒤에만 같은 명령에 --resume 추가. 응답을 받지 못한 요청은 같은 요청 ID로 재전송하고, 서버가 거부한 대기 요청은 다음 게시 때 현재 내용으로 새로 생성.
 
+형식 버전(src/cloud-publisher.mjs의 SEGMENT_SCHEMA)을 올린 배포는 엔진 재시작 뒤 회의록을 모두 다시 보내므로, 재게시가 끝날 때까지 위 명령으로 차단 여부 확인. 2026-12-25 재게시 중 큰 회의록 연속 게시 뒤 retry_exhausted 차단 1회 발생([Cloudflare 운영 문서](CLOUDFLARE.md) 기록).
+
 ## 중지·롤백
 
 - Worker 코드: scripts/cloudflare-cli.mjs rollback <검증된 이전 판 ID>. D1 데이터 복원과는 별개. 2026-12-23 이전 판(80cdb0ee 등)은 LAPTOP_LIVE 경로가 없어 랩탑 전환이 동작하지 않음.
