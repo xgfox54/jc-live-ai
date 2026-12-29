@@ -5,10 +5,12 @@ export const CHANNEL = 'UChRn5ybNcNv55_x9QGW-xXg';
 export const DIRECTORY_URLS = ['https://www.council.jeju.kr/broadcast/index.do', 'https://www.council.jeju.kr/broadcast/schedule.do'];
 // Comments and scripts can hold markup that looks like list rows, so the list parsers read the page without them.
 export const withoutScripts = html => html.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>/gi, '');
+// Punctuation the council editor writes as named characters ("도정&middot;교육행정 질문" in the annual plan, 2026-12-29).
+const PUNCTUATION = { middot: '·', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bull: '•' };
 export function plain(value) {
   return value.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&(middot|hellip|[nm]dash|[lr][sd]quo|bull);/g, (_, name) => PUNCTUATION[name]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
     .replace(/[ \t]+/g, ' ').trim();
 }
 export async function councilHtml(url, signal) {

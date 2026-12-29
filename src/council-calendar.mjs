@@ -13,7 +13,7 @@ export const NOTICE_URL = 'https://www.council.jeju.kr/activity/schedule/session
 export const ANNUAL_URL = 'https://www.council.jeju.kr/activity/schedule/year/';
 export const COLLECT_HOUR = 11;
 const DAY = 86_400_000; const HOUR = 3_600_000; const SEOUL = 9 * HOUR;
-const VERSION = 1; const PAST_MONTHS = 6; const NEXT_MONTHS = 3; const REREAD_DAYS = 14; const NOTICE_PAGES = 12;
+const VERSION = 1; const READER = 2; const PAST_MONTHS = 6; const NEXT_MONTHS = 3; const REREAD_DAYS = 14; const NOTICE_PAGES = 12;
 const PLENARY = PLENARY_CHANNEL.name;
 
 const dateMs = date => Date.parse(date + 'T00:00:00Z');
@@ -317,11 +317,13 @@ export class CouncilCalendar {
   constructor({ file = 'data/council-calendar.json', fetchPage = councilFetch, now = Date.now, tick = 30_000, pause = 300 } = {}) {
     Object.assign(this, { file: resolve(file), fetchPage, now, tick, pause }); this.reset(); this.failures = 0; this.retryAt = 0;
   }
-  reset() { this.data = { version: VERSION, slot: 0, checked_ms: null, updated_ms: null, broadcast: {}, documents: {}, annual: {}, failed: [] }; this.calendar = buildCalendar(this.data); }
+  reset() { this.data = { version: VERSION, reader: READER, slot: 0, checked_ms: null, updated_ms: null, broadcast: {}, documents: {}, annual: {}, failed: [] }; this.calendar = buildCalendar(this.data); }
   async load() {
     try {
       const data = JSON.parse(await readFile(this.file, 'utf8'));
       if (data.version !== VERSION) return;
+      // After a change in how the pages are read (READER), the saved calendar stays on screen while it is collected again.
+      if (data.reader !== READER) Object.assign(data, { reader: READER, slot: 0 });
       this.calendar = buildCalendar(data); this.data = data;
     } catch (error) { if (error.code !== 'ENOENT') this.log('calendar.load_failed', error); }
   }

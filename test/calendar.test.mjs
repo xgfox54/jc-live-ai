@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readHangul } from '../src/hangul-document.mjs';
@@ -94,6 +94,7 @@ test('names, notice kinds and the annual plan', () => {
   assert.deepEqual(noticeScope('제457회 임시회 문화관광체육위원회 의사일정(2차변경) 알림'), { type: 'committee', session: 457, committee: '문화관광체육위원회' });
   assert.equal(noticeScope('2026년도 연간 의회운영 기본 일정(4차 변경)'), null);
   assert.deepEqual(parseAnnual(annual, 2026).map(({ number, name, start, end, notes }) => [number, name, start, end, notes]), [[457, '제457회 임시회', '2026-12-14', '2026-12-18', ['제3회 추경예산안', '현장방문 등']]]);
+  assert.deepEqual(parseAnnual(annual.replace('현장방문 등', '도정&middot;교육행정 질문'), 2026)[0].notes, ['제3회 추경예산안', '도정·교육행정 질문']);
   assert.deepEqual(parseAnnual(annual, 2025), []); // the weekdays belong to 2026
   assert.deepEqual(parseNoticeList('<h2>회기별 의사일정</h2><tr><td>1</td><td><a href="/x.do;jsessionid=a?act=view&amp;seq=385686">&#51228;458&#54924;</a></td><td>2026-12-29</td></tr>'), [{ seq: 385686, title: '제458회', posted: '2026-12-29' }]);
 });
@@ -140,7 +141,12 @@ test('collection runs once after 11:00 Seoul time, keeps the last result on fail
   offline = false; now += 600_000; await calendar.check(); assert.equal(calendar.view().status.late, false);
   const restarted = new CouncilCalendar({ file, fetchPage: async () => { throw new Error('not expected'); }, now: () => now }); await restarted.load();
   assert.equal(restarted.check(), null); assert.deepEqual(restarted.view('2026-12').items, calendar.view('2026-12').items);
-  assert.equal(JSON.parse(await readFile(file, 'utf8')).version, 1); await calendar.close(); await restarted.close();
+  const saved = JSON.parse(await readFile(file, 'utf8')); assert.equal(saved.version, 1);
+  // A calendar saved by an earlier reader is shown at once and collected again.
+  delete saved.reader; await writeFile(file, JSON.stringify(saved)); const before = requests;
+  const updated = new CouncilCalendar({ file, fetchPage, now: () => now, pause: 0 }); await updated.load();
+  assert.equal(updated.view('2026-12').items.length, 6); await updated.check(); assert.ok(requests > before); assert.equal(updated.check(), null);
+  await calendar.close(); await restarted.close(); await updated.close();
 });
 test('only the official schedule addresses are requested', async () => {
   for (const url of ['https://example.com/broadcast/schedule.do', 'https://www.council.jeju.kr/intranet/index.do', 'http://www.council.jeju.kr/broadcast/schedule.do'])
