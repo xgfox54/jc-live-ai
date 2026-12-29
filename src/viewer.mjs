@@ -229,7 +229,7 @@ export function createViewer(context) {
     pages.set(key, entry); return entry;
   };
   const evict = key => { snapshotBytes -= snapshotCache.get(key)?.bytes ?? 0; snapshotCache.delete(key); };
-  const routes = new Set(['/api/viewer/snapshot', '/api/viewer/segments', '/api/viewer/events', '/api/viewer/schedule', '/api/viewer/status']);
+  const routes = new Set(['/api/viewer/snapshot', '/api/viewer/segments', '/api/viewer/events', '/api/viewer/schedule', '/api/viewer/calendar', '/api/viewer/status']);
   return {
     feed,
     handle(req, res, url) {
@@ -239,6 +239,15 @@ export function createViewer(context) {
       if (url.pathname === '/api/viewer/schedule') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify(context.schedule?.view() ?? null)); return;
+      }
+      // One month of the council calendar (src/council-calendar.mjs); without a month, the current one.
+      if (url.pathname === '/api/viewer/calendar') {
+        const month = url.searchParams.get('month');
+        if (month !== null && !/^20\d{2}-(?:0[1-9]|1[0-2])$/.test(month)) throw new HttpError(400, 'Invalid month');
+        if (!context.calendar) throw new HttpError(503, 'Calendar unavailable');
+        const text = JSON.stringify(context.calendar.view(month)); const etag = snapshotEtag(text);
+        if (matchesEtag(req.headers['if-none-match'], etag)) { res.writeHead(304, { ETag: etag }); res.end(); return; }
+        sendJson(req, res, { ETag: etag }, text); return;
       }
       if (url.pathname === '/api/viewer/status') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

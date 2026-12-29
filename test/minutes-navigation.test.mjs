@@ -219,7 +219,7 @@ test('the service page and the list helper ship in both builds and the desktop s
       officialMinutes: join(dir, 'official.json') } });
   service.server.listen(0, '127.0.0.1'); await once(service.server, 'listening'); const base = 'http://127.0.0.1:' + service.server.address().port;
   t.after(async () => { await scheduler.close(); await service.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
-  for (const path of ['/about', '/minutes-list.mjs']) assert.equal((await fetch(base + path)).status, 200);
+  for (const path of ['/about', '/minutes-list.mjs', '/calendar', '/calendar.mjs', '/api/viewer/calendar?month=2027-02']) assert.equal((await fetch(base + path)).status, 200);
   assert.match(await (await fetch(base + '/about')).text(), /서비스 안내/);
   const admin = await (await fetch(base + '/api/admin/discovery', { headers: { Authorization: 'Bearer ' + 'a'.repeat(64) } })).json();
   assert.deepEqual(admin.official_minutes, { checked_ms: null, linked: 0, error: null, rows: 0 });

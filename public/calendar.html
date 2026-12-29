@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="제주특별자치도의회 본회의, 위원회 회의, 현장방문 일정과 안건을 월별 달력으로 확인합니다. 매일 오전 11시에 갱신합니다.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="JC-LIVE"><meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="JC-LIVE · 제주도의회 의사일정 달력">
+<meta property="og:description" content="제주특별자치도의회 본회의, 위원회 회의, 현장방문 일정과 안건을 월별 달력으로 확인합니다. 의회에서 공식 제공하는 서비스가 아닙니다.">
+<meta property="og:image" content="https://jc-live.xgfox54.workers.dev/og-image.png?v=eaa9ce68"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="JC-LIVE 링크 미리보기 이미지. 의회 생방송 시청과 실시간 받아쓰기 회의록"><meta name="twitter:card" content="summary_large_image">
+<title>JC-LIVE · 의사일정</title><link rel="stylesheet" href="/style.css">
+<link rel="icon" type="image/png" sizes="1254x1254" href="/icon-192.png?v=e16bba8a"><script type="module" src="/calendar.mjs"></script><script type="module" src="/display.mjs"></script>
+<link rel="modulepreload" href="/live-transport.mjs"><link rel="modulepreload" href="/polling.mjs"></head>
+<body class="calendar-page"><header><a class="brand" href="/" aria-label="JC-LIVE"><img src="/logo-jc-live.png?v=2caf416b" width="182" height="44" alt="JC-LIVE"></a><nav class="row site-nav" aria-label="주요 메뉴"><a class="nav-button" href="/">방송 시청</a><a class="nav-button" href="/minutes">회의록</a><a class="nav-button" href="/about">서비스 안내</a></nav>
+<div class="header-end"></div></header>
+<main><div class="intro"><div><p class="eyebrow">의사일정</p><h1>제주특별자치도의회 의사일정</h1>
+<p>의회 누리집의 생방송 일정, 회기별 의사일정 공지, 연간일정을 매일 오전 11시에 확인해 달력에 반영합니다. 일정을 누르면 안건과 원문 링크가 나옵니다.</p></div></div>
+<p class="service-disclaimer">※ JC-LIVE는 의회에서 공식 제공하는 서비스가 아닙니다. 비공식 서비스인 점 참고바랍니다.</p>
+<section id="calendar" class="calendar surface" aria-labelledby="calendar-title">
+<div class="calendar-bar">
+<div class="calendar-move"><button type="button" id="calendar-prev" class="secondary" aria-label="이전 달">‹</button><h2 id="calendar-title" aria-live="polite">의사일정</h2><button type="button" id="calendar-next" class="secondary" aria-label="다음 달">›</button><button type="button" id="calendar-today" class="secondary">오늘</button></div>
+<div class="calendar-tools"><label class="calendar-filter">위원회<select id="calendar-committee"><option value="">전체</option></select></label><button type="button" id="calendar-full" class="secondary" hidden>전체 화면</button></div>
+</div>
+<ul class="calendar-legend" aria-label="일정 구분 안내"><li data-group="plenary">본회의</li><li data-group="standing">상임위원회</li><li data-group="special">특별위원회</li><li data-group="activity">현장방문·기타</li><li data-group="event">토론회·행사</li></ul>
+<div id="calendar-notice" class="calendar-notice" role="status" hidden></div>
+<div id="calendar-body" aria-busy="true"><p class="help">의사일정을 불러오는 중입니다.</p></div>
+<div class="calendar-foot"><p id="calendar-status" class="help"></p><div id="calendar-unread" class="help" hidden></div></div>
+</section>
+<dialog id="calendar-detail" class="calendar-detail" aria-labelledby="calendar-detail-title"></dialog>
+<footer>의사일정은 의회 사정에 따라 바뀔 수 있습니다. 방청이나 취재 전에는 <a href="https://www.council.jeju.kr/activity/schedule/session.do" target="_blank" rel="noopener noreferrer">의회 회기별 의사일정</a>과 <a href="https://www.council.jeju.kr/broadcast/schedule.do" target="_blank" rel="noopener noreferrer">생방송 일정</a>을 확인해 주세요.</footer></main></body></html>

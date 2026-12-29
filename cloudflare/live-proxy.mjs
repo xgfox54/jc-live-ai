@@ -1,6 +1,6 @@
 import { priorityFetch } from './priority-routing.mjs';
 
-const paths = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/status']);
+const paths = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/calendar', '/api/viewer/status']);
 const baseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", Vary: 'Origin, Accept-Encoding' };

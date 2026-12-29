@@ -18,7 +18,7 @@ export function createDesktopLive(context) {
   const settings = desktopLiveSettings(context.config.desktopLive);
   if (!settings) return null;
   const viewer = createViewer({ ...context, cloudSync: null, config: { ...context.config, maxClients: 350, snapshotCacheMs: 1000, historyCacheMs: 10000, pushDeliveryHealth: true } });
-  const routes = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/status']);
+  const routes = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/calendar', '/api/viewer/status']);
   let windowStart = 0; let requests = 0;
   // Event streams per viewer address (the Worker sends a short hash, cloudflare/live-proxy.mjs). Up to 100 from one address, so
   // an office behind one address still fits, and 350 slots in all (maxClients). A stream ends after 30 minutes and the page

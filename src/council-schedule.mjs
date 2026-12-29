@@ -6,13 +6,16 @@ export const SCHEDULE_URL = 'https://www.council.jeju.kr/broadcast/schedule.do';
 const STATUS = [[/방송종료/, 'ended'], [/방송중|생방송|정회/, 'live'], [/방송예정/, 'scheduled']];
 export const seoulDate = (ms = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 
-export function parseBroadcastSchedule(html) {
+// The rows of the page with their agenda text; the calendar (src/council-calendar.mjs) uses the agenda.
+export function broadcastRows(html) {
   const clean = withoutScripts(html);
   if (!/생방송 일정/.test(plain(clean))) throw new Error('의회 생방송 일정 형식을 확인해 주세요.');
   const items = [];
   for (const table of clean.match(/<table\b[^>]*class=["']s-list["'][^>]*>[\s\S]*?<\/table>/gi) ?? []) {
-    const date = plain(table.match(/<thead>[\s\S]*?<th\b[^>]*>([\s\S]*?)<\/th>/i)?.[1] ?? '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    // January to September are written with one digit ("2026-9-28").
+    const day = plain(table.match(/<thead>[\s\S]*?<th\b[^>]*>([\s\S]*?)<\/th>/i)?.[1] ?? '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!day) continue;
+    const date = day[1] + '-' + day[2].padStart(2, '0') + '-' + day[3].padStart(2, '0');
     // Rows and cells may carry attributes: on 2026-11-26 the page began to send <th scope="row">, the rows no longer
     // matched and the schedule of the site was empty from 16:19.
     for (const row of table.match(/<tr\b[^>]*>\s*<th\b[^>]*>[\s\S]*?<\/tr>/gi) ?? []) {
@@ -24,15 +27,18 @@ export function parseBroadcastSchedule(html) {
       const time = heading[1] + ':' + heading[2]; const title = heading[3].trim().slice(0, 300);
       const status = STATUS.find(([pattern]) => pattern.test(label))?.[1] ?? 'scheduled';
       items.push({ date, time, starts_at: date + 'T' + time + ':00+09:00', title, status,
-        stream_id: matchCommittee({ title })?.stream_id ?? null });
+        stream_id: matchCommittee({ title })?.stream_id ?? null,
+        agenda: plain(row.match(/<dt\b[^>]*>([\s\S]*?)<\/dt>/i)?.[1] ?? '').slice(0, 30000) });
     }
   }
   // A page whose day tables hold rows but yield no meeting has changed its layout (2026-11-26 16:19); it is logged only.
-  if (!items.length && /<tr\b[^>]*>\s*<th\b[^>]*scope=["']row/i.test(clean))
+  const unread = !items.length && /<tr\b[^>]*>\s*<th\b[^>]*scope=["']row/i.test(clean);
+  if (unread)
     process.stderr.write(JSON.stringify({ level: 'warn', event: 'schedule.unread', time: new Date().toISOString(),
       error: '의회 생방송 일정 표에서 회의를 읽지 못했습니다. 화면 구조를 확인해 주세요.' }) + '\n');
-  return items.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.title.localeCompare(b.title, 'ko'));
+  return { unread, items: items.sort((a, b) => a.starts_at.localeCompare(b.starts_at) || a.title.localeCompare(b.title, 'ko')) };
 }
+export const parseBroadcastSchedule = html => broadcastRows(html).items.map(({ agenda, ...item }) => item);
 
 export class CouncilSchedule {
   constructor({ fetchHtml = councilHtml, now = Date.now, interval = 1_800_000 } = {}) {

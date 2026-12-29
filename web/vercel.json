@@ -17,6 +17,10 @@
       "destination": "/about.html"
     },
     {
+      "source": "/calendar",
+      "destination": "/calendar.html"
+    },
+    {
       "source": "/api/viewer/:route*",
       "destination": "/api/viewer?route=:route*"
     }
@@ -240,6 +244,33 @@
     },
     {
       "source": "/about.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/calendar",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/calendar.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/calendar.mjs",
       "headers": [
         {
           "key": "Cache-Control",

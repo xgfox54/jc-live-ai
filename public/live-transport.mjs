@@ -29,7 +29,7 @@ export function createLiveTransport({ fetcher = fetch, pageOrigin = location.ori
     async fetch(path, options = {}) {
       const base = await load();
       const url = new URL(path, pageOrigin);
-      if (url.origin !== pageOrigin || !/^\/api\/(snapshot|segments|events|schedule|status)$/.test(url.pathname))
+      if (url.origin !== pageOrigin || !/^\/api\/(snapshot|segments|events|schedule|calendar|status)$/.test(url.pathname))
         throw new Error('Invalid live request');
       options.signal?.throwIfAborted();
       return fetcher(base + url.pathname.replace('/api/', '/api/viewer/') + url.search,

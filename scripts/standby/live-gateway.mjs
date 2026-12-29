@@ -17,7 +17,7 @@ if (!existsSync(secretPath)) writeFileSync(secretPath, randomBytes(32).toString(
 const secret = readFileSync(secretPath, 'utf8').trim();
 const leasePath = resolve(root, config.standbyLeaseFile);
 const engine = 'http://127.0.0.1:' + (config.port ?? 4320);
-const paths = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/status']);
+const paths = new Set(['/api/viewer/snapshot', '/api/viewer/events', '/api/viewer/segments', '/api/viewer/schedule', '/api/viewer/calendar', '/api/viewer/status']);
 const leased = () => {
   try { const lease = JSON.parse(readFileSync(leasePath, 'utf8')); return lease.role === 'laptop' && lease.valid_until > Date.now(); }
   catch (error) { if (!(error instanceof Error)) throw error; return false; }

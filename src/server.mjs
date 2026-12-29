@@ -16,6 +16,7 @@ import { SpeakerDirectory } from './speaker-directory.mjs';
 import { OfficialMinutes } from './official-minutes.mjs';
 import { BroadcastDiscovery } from './broadcast-discovery.mjs';
 import { CouncilSchedule } from './council-schedule.mjs';
+import { CouncilCalendar } from './council-calendar.mjs';
 import { ArchiveEnricher } from './council-archive.mjs';
 import { MinutesService } from './minutes.mjs';
 import { minutesRequest } from './minutes-http.mjs';
@@ -43,11 +44,12 @@ import { HttpError, identifier, integer, text, sourcePage, videoId, body, jsonBo
 const staticFiles = new Map(['index.html', 'app.mjs', 'style.css', 'capture.mjs', 'pcm-worklet.mjs',
   'player.mjs', 'sync.mjs', 'client-state.mjs', 'subscription.mjs', 'live-transport.mjs', 'live-transport.json', 'icon-192.png', 'logo-jc-live.png', 'admin.html', 'admin.mjs',
   'viewer-stage.mjs', 'transcripts.mjs', 'selection.mjs', 'admin-tools.mjs', 'automation.mjs',
-  'minutes.html', 'minutes.mjs', 'minutes-list.mjs', 'about.html', 'polling.mjs', 'ai-tools.mjs', 'workspace.mjs', 'display.mjs',
+  'minutes.html', 'minutes.mjs', 'minutes-list.mjs', 'about.html', 'calendar.html', 'calendar.mjs', 'polling.mjs', 'ai-tools.mjs', 'workspace.mjs', 'display.mjs',
   'JejuGothic-Regular.ttf', 'Pretendard-SemiBold.woff2', 'JejuGothic-OFL.txt', 'Pretendard-OFL.txt', 'speakers.mjs',
   'keyword-alerts.mjs', 'hls.light.min.mjs', 'HLSJS-LICENSE.txt'].map(name => ['/' + name, new URL('../public/' + name, import.meta.url)]));
 staticFiles.set('/minutes', new URL('../public/minutes.html', import.meta.url));
 staticFiles.set('/about', new URL('../public/about.html', import.meta.url));
+staticFiles.set('/calendar', new URL('../public/calendar.html', import.meta.url));
 staticFiles.set('/admin', new URL('../public/admin.html', import.meta.url));
 staticFiles.set('/admin/', new URL('../public/admin.html', import.meta.url));
 for (const name of ['committees.mjs', 'committee-members.mjs', ...new Set(committees.flatMap(c => c.members.map(m => m.photo.slice(1))))])
@@ -67,14 +69,15 @@ export function createService(context) {
     return record?.recess === true && Date.now() - (record.updated_ms ?? 0) < 300_000;
   };
   const schedule = context.schedule ?? new CouncilSchedule();
+  const calendar = context.calendar ?? new CouncilCalendar({ file: config.councilCalendar ?? 'data/council-calendar.json' });
   const minutes = new MinutesService({ registry, store, config });
   const summaryProgress = id => review.progress(id);
-  const viewer = createViewer({ ...context, registry, schedule, summaryProgress, get cloudSync() { return cloudSync; } });
+  const viewer = createViewer({ ...context, registry, schedule, calendar, summaryProgress, get cloudSync() { return cloudSync; } });
   const handoff = new Handoff({ ...context, registry });
   const monitor = new BroadcastMonitor({ ...context, registry, minutes, handoff });
   const discovery = new BroadcastDiscovery({ ...context, registry, monitor, archive: new ArchiveEnricher({ registry }) });
   const cloudSync = new CloudPublishers({ ...context, registry, minutes, schedule, getCorrectionAI: () => correctionAI });
-  const desktopLive = createDesktopLive({ ...context, registry, schedule, summaryProgress });
+  const desktopLive = createDesktopLive({ ...context, registry, schedule, calendar, summaryProgress });
   const correctionAI = new CorrectionService({ ...context, registry });
   const speakerDirectory = context.speakerDirectory ?? new SpeakerDirectory({ file: config.speakerLabels ?? 'data/speaker-labels.json' });
   // Links each council meeting to the council's own minutes once they are published (src/official-minutes.mjs).
@@ -288,8 +291,8 @@ export function createService(context) {
     }
   });
   server.maxConnections = 400; server.requestTimeout = 15_000; server.headersTimeout = 10_000;
-  return { server, feed, viewerFeed: viewer.feed, desktopLive, monitor, discovery, schedule, registry, minutes, cloudSync, correctionAI, liveCorrection, speakerDirectory, officialMinutes, review, finalSpeakers, videoAlignment, audioReview, modelManager, retention, opsAlerts, async close() {
-    await desktopLive?.close();
+  return { server, feed, viewerFeed: viewer.feed, desktopLive, monitor, discovery, schedule, calendar, registry, minutes, cloudSync, correctionAI, liveCorrection, speakerDirectory, officialMinutes, review, finalSpeakers, videoAlignment, audioReview, modelManager, retention, opsAlerts, async close() {
+    await desktopLive?.close(); await calendar.close();
     opsAlerts.close();
     await retention.close(); await officialMinutes.close(); await faceLive.close(); await finalSpeakers.close(); await replayRecovery.close(); await videoAlignment.close(); await review.close(); await audioReview.close(); await modelManager.close();
     await discovery.close(); await monitor.close(); await handoff.close(); await correctionAI.close(); await cloudSync.close(); minutes.close();

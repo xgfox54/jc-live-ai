@@ -22,7 +22,7 @@ db.close();
 const reader = new Store(config.database, { readOnly: true });
 const registry = new BroadcastRegistry(reader);
 try {
-  for (const path of ['/', '/minutes', '/logo-jc-live.png', '/Pretendard-SemiBold.woff2']) {
+  for (const path of ['/', '/calendar', '/minutes', '/logo-jc-live.png', '/Pretendard-SemiBold.woff2']) {
     const response = await get(path); check('public asset ' + path, response.status === 200 && response.headers.get('x-frame-options') === 'DENY');
     await response.arrayBuffer();
   }
