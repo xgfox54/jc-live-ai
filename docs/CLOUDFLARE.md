@@ -882,6 +882,11 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 화면 파일만 변경해 엔진 재시작 없음. 랩탑 파일 3개 해시 일치. 이전 파일은 jc-live-source\engine-src-before-20261229b.zip.
 - 공개 화면 1912px에서 날짜칸 선 색과 위원회 이름 한 줄 표시 확인.
 
+### 2026-12-29 달력 회기 막대 색 변경
+
+- GitHub main 6e5de0e, CI 통과. Worker 0ab3a331-5b3c-4d8a-b561-da3e7c8ef16a(직전 a7784185-8fb8-4791-949a-d80477ae5d7c).
+- 회기 기간 막대를 밝은 노란색으로 변경. 화면 파일만 바뀌어 엔진 재시작 없음. 랩탑 파일 2개 해시 일치. 이전 파일은 jc-live-source\engine-src-before-20261229c.zip.
+
 ## 공식 참고 자료
 
 - https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
