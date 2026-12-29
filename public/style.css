@@ -286,7 +286,7 @@ button:not(.secondary):not(.channel-choice):not(.admin-channel):not(.minutes-ite
 .calendar-week td.outside{background:var(--bg)}.outside .calendar-date{font-size:var(--small);font-weight:600;background:transparent}
 .calendar-week td.today{box-shadow:inset 0 0 0 3px var(--blue-text)}.calendar-week td.today .calendar-date{background:var(--blue-text);color:var(--surface)}.calendar-today{font-size:var(--small)}
 .calendar-bands td{padding:4px}
-.calendar-session{display:block;width:100%;min-height:28px;padding:2px 12px;border-radius:4px;background:var(--week);color:var(--surface);font-size:var(--small);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calendar-session{display:block;width:100%;min-height:28px;padding:2px 12px;border:1px solid #a67c00;border-radius:4px;background:#ffe08a;color:var(--ink);font-size:var(--small);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calendar-item{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;align-items:baseline;width:100%;min-height:32px;margin-top:4px;padding:4px 8px;border-radius:6px;background:var(--tint);color:var(--ink);font-size:var(--small);line-height:1.45;text-align:left}
 .calendar-time{color:var(--group);font-weight:700;font-variant-numeric:tabular-nums}.calendar-name{overflow-wrap:anywhere;word-break:keep-all;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .calendar-sub{grid-column:2;font-size:.8125rem;color:var(--muted);word-break:keep-all}
