@@ -887,6 +887,15 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - GitHub main 6e5de0e, CI 통과. Worker 0ab3a331-5b3c-4d8a-b561-da3e7c8ef16a(직전 a7784185-8fb8-4791-949a-d80477ae5d7c).
 - 회기 기간 막대를 밝은 노란색으로 변경. 화면 파일만 바뀌어 엔진 재시작 없음. 랩탑 파일 2개 해시 일치. 이전 파일은 jc-live-source\engine-src-before-20261229c.zip.
 
+### 2026-12-29 연간일정 가운뎃점 표시 수정
+
+- GitHub main 10922d4, CI 통과. Worker 변경 없음.
+- 원인: 연간일정의 &middot; 기호를 글자로 바꾸지 않음. 주요 처리안건 5곳에 해당. src/official-directory.mjs의 plain에 이름 있는 문장부호 추가.
+- 읽는 방식 번호(READER)가 바뀌면 저장된 달력을 표시하면서 엔진 시작 직후 다시 수집.
+- 데스크톱 엔진 20:12:42 정상 종료, 20:13:03 준비, 20:13:19 재수집 완료 확인. 실패한 자료 없음.
+- 랩탑 파일 3개 해시 일치, 일정 255건 재수집. 이전 파일은 jc-live-source\engine-src-before-20261229d.zip.
+- 재시작 전 확인 때 yt-dlp --skip-download는 30초 간격 주소 탐색이므로 방송 수집으로 보지 않음.
+
 ## 공식 참고 자료
 
 - https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
