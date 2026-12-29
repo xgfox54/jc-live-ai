@@ -42,7 +42,7 @@
 - 종료본 수신은 기존 공개 데이터 검증·내용 해시·리비전·요청 ID 재사용 검사 재사용. 진행 중인 회의록과 실시간 자료가 담긴 snapshot은 Cloudflare에서 거절.
 - 완료본에는 AI 후보정된 공개 문장만 포함. 관리용 원문과 후보정 이력은 업로드하지 않음.
 - D1은 바인딩된 매개변수 SQL과 원자적 조건부 생성·수정 사용. 외부에서 SQL, 저장 경로 또는 임의 URL 지정 불가.
-- 실시간 중계는 GET 및 제한된 OPTIONS, 조회 경로 5개(snapshot, events, segments, schedule, status)만 허용. 쿠키·Authorization 전달 차단, 리디렉션 거절. 데스크톱 VPC 서비스와 랩탑 VPC 서비스 jc-live-laptop-readonly 모두 각 PC의 127.0.0.1:4321로 고정.
+- 실시간 중계는 GET 및 제한된 OPTIONS, 조회 경로 6개(snapshot, events, segments, schedule, calendar, status)만 허용. 쿠키·Authorization 전달 차단, 리디렉션 거절. 데스크톱 VPC 서비스와 랩탑 VPC 서비스 jc-live-laptop-readonly 모두 각 PC의 127.0.0.1:4321로 고정.
 - Worker 요청 제한 바인딩 API_LIMIT(분당 600회)·EVENTS_LIMIT(실시간 연결 분당 120회) 적용. 무료 일일 요청 한도 대비 사용량은 D1에 근사 집계하고 50%·80%에서 데스크톱 운영 알림.
 - 장애 전환·인계 경로(/api/failover, /api/handoff, /api/standby-health)는 Worker 비밀 JC_SYNC_SECRET·JC_LAPTOP_SECRET 키로만 사용. 랩탑 게시 키(JC_LAPTOP_SYNC_SECRET)로 보낸 문서는 D1 laptop/ 아래에만 저장.
 - CSP, HSTS, 클릭재킹 방지 및 콘텐츠 유형 보호 적용. 와일드카드 Origin·인라인 스크립트 허용 없음.
@@ -861,6 +861,20 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 2026-11-21 전송 최적화: `src/viewer.mjs`(응답 압축, 요청 채널만 문장 생성), `src/store.mjs`(문장 조회 채널 지정), `cloudflare/priority-routing.mjs`(상태 확인과 요청 동시 전송, 상태 조회 사용), `cloudflare/live-proxy.mjs`(압축 헤더 전달), `test/desktop-live.test.mjs`·`test/failover.test.mjs`·`test/cloudflare.test.mjs`·`test/live-preview.test.mjs`, `docs/LAPTOP-STANDBY.md`.
 - 2026-11-23: `public/app.mjs`(11-23 운영 판의 채널 재연결 반영), `public/viewer-stage.mjs`(첫 기록 전 안내, 방송 없는 채널의 진행 문구), `src/ai-correction.mjs`(후보 조회 색인), `test/correction-lookup.test.mjs`.
 - 2026-11-24: `src/broadcast-registry.mjs`(이름 유지, 중단 기록 시각, 예산 연도, 날짜별 기록), `src/final-speakers.mjs`(검토 버전 저장, 수집 대기 상태), `src/speaker-acoustics.mjs`·`src/video-alignment.mjs`(발언 중인 수집만 대기), `src/ai-correction.mjs`·`src/server.mjs`·`public/ai-tools.mjs`·`public/admin.html`(숫자 판정, 재판정, 확인 대기 목록과 일괄 적용), `src/minutes.mjs`(시각 문구, 산회 뒤 종료 기록, 표시 제목, 마감 안내), `src/files.mjs`(방송 종료 확인 시 정상 종료), `src/budget-year.mjs`·`src/cloud-publisher.mjs`(예산 연도), `src/broadcast-monitor.mjs`·`src/recess-watch.mjs`·`public/admin.mjs`(수집 마감과 속개 감시), `public/workspace.mjs`(대기 사유·이름 유지 표시), 시험 `test/final-speakers.test.mjs`·`test/video-alignment.test.mjs`·`test/input-completion.test.mjs`·`test/correction-rules.test.mjs`·`test/minutes-notes.test.mjs`·`test/recess-watch.test.mjs`. 미커밋 파일의 수정: `src/correction-meaning.mjs`, `test/ai-correction.test.mjs`.
+
+## 2026-12-29 의사일정 달력 배포
+
+| 대상 | 내용 |
+|---|---|
+| GitHub | main e5dd94a, CI(test, osv) 통과 |
+| Worker | bebdc1d5-2bab-435d-a987-073f9faf6eeb(직전 4ad1a3b3-d8c1-4650-be3b-4b2145f34f95). /calendar 화면과 /api/viewer/calendar 중계 추가. 배포 직후 약 1분 동안 /calendar가 404를 반환한 뒤 200 확인 |
+| 데스크톱 엔진 | 수집 채널 0개 확인, DB 백업 후 18:31 재시작(종료 요청부터 준비까지 약 16초). 첫 의사일정 수집 완료, 실패한 자료 없음 |
+| 랩탑 | 대기 상태에서 파일 26개 교체, 해시 일치. 관련 시험 47개 통과, 의사일정 수집 255건 확인. 게이트 재시작 뒤 달력 경로 허용 확인. 이전 파일은 jc-live-source\engine-src-before-20261229.zip |
+| 공개 확인 | verify-cloudflare.mjs 91개 항목 통과, 브라우저에서 2026년 12월 일정 34건 표시 |
+
+- 미확인: 11:00 예약 시각의 자동 수집(첫 예정 2026-12-30 11:00), 랩탑이 대신 처리하는 동안의 달력 표시.
+- 롤백: Worker를 직전 판으로 되돌리고 달력 커밋을 revert한 뒤 엔진 재시작. data/council-calendar.json은 다른 기능에서 사용하지 않음.
+- 기능 설명은 [DESIGN.md](../DESIGN.md)의 의사일정 달력 항목 참조.
 
 ## 공식 참고 자료
 
