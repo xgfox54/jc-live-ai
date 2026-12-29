@@ -77,6 +77,7 @@ function start() {
   function itemButton(item) {
     const button = make('button', 'calendar-item'); button.type = 'button'; button.dataset.group = item.group;
     if (item.date < view.today) button.classList.add('past');
+    if (!item.time) button.classList.add('untimed');
     button.append(make('span', 'calendar-time', timeName(item)), make('span', 'calendar-name', item.title));
     if (subtitle(item)) button.append(make('span', 'calendar-sub', subtitle(item)));
     button.addEventListener('click', () => showItem(item)); return button;
@@ -99,7 +100,7 @@ function start() {
       for (const day of week.days) {
         const cell = make('td', day.inside ? '' : 'outside'); const number = make('time', 'calendar-date', String(Number(day.date.slice(8)))); number.dateTime = day.date;
         if (!day.inside) number.textContent = Number(day.date.slice(5, 7)) + '.' + number.textContent;
-        if (day.date === view.today) { cell.classList.add('today'); cell.setAttribute('aria-current', 'date'); }
+        if (day.date === view.today) { cell.classList.add('today'); cell.setAttribute('aria-current', 'date'); number.append(make('span', 'calendar-today', '오늘')); }
         cell.append(number, ...day.items.map(itemButton)); row.append(cell);
       }
       rows.append(row);
