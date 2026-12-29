@@ -876,6 +876,12 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 롤백: Worker를 직전 판으로 되돌리고 달력 커밋을 revert한 뒤 엔진 재시작. data/council-calendar.json은 다른 기능에서 사용하지 않음.
 - 기능 설명은 [DESIGN.md](../DESIGN.md)의 의사일정 달력 항목 참조.
 
+### 2026-12-29 달력 날짜칸 가독성 개선
+
+- GitHub main 448c317, CI 통과. Worker a7784185-8fb8-4791-949a-d80477ae5d7c(직전 83671c07-e735-4e6f-8a88-b0df9b385e19, 가독성 개선 전 bebdc1d5-2bab-435d-a987-073f9faf6eeb).
+- 화면 파일만 변경해 엔진 재시작 없음. 랩탑 파일 3개 해시 일치. 이전 파일은 jc-live-source\engine-src-before-20261229b.zip.
+- 공개 화면 1912px에서 날짜칸 선 색과 위원회 이름 한 줄 표시 확인.
+
 ## 공식 참고 자료
 
 - https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
