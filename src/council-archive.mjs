@@ -21,6 +21,9 @@ export function parseCouncilArchive(html) {
   }
   return rows;
 }
+// A forum or debate has no committee; the archive lists it by its title, without the "0차" of the live page and sometimes with
+// other quotation marks.
+export const eventName = title => String(title ?? '').replace(/^\s*\d+\s*차\s+/, '').replace(/[^\p{L}\p{N}]/gu, '');
 // The official replay playlist on a broadcast detail page; live playlists and other players are ignored.
 function replayOf(html) {
   try { const player = parseCouncilPlayer(html); return player.media_url ? councilReplay(player.media_url) : null; } catch { return null; }
@@ -46,10 +49,11 @@ export class ArchiveEnricher {
     const committee = record.committee || (channel?.general ? '' : channel?.name) || '';
     // A hearing adds its subject in parentheses ("문화관광체육위원회 (제주관광공사 사장 예정자 인사청문회)"); the archive lists the committee.
     const names = new Set([committee, committee.replace(/\s*\([^)]*\)\s*$/, '')].filter(Boolean).map(normalize));
+    const event = names.size ? null : eventName(record.title);
     const started = this.registry.sessions(record.id).map(session => session.started_ms).filter(Number.isFinite).sort((a, b) => a - b)[0];
     const date = started ? seoulDate(started) : null;
     let best = null;
-    for (const row of rows.filter(row => row.date === date && names.has(normalize(row.title)))) {
+    for (const row of rows.filter(row => row.date === date && (event ? eventName(row.title) === event : names.has(normalize(row.title))))) {
       if (signal?.aborted) break;
       try {
         const html = await page(row.page_url); const metadata = councilMetadata(html);

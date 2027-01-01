@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { councilPage, parseCouncilPlayer } from '../src/council.mjs';
+import { councilPage, councilReplay, parseCouncilPlayer } from '../src/council.mjs';
 
 test('council resolution accepts only official detail pages and strips unrelated query data', () => {
   assert.equal(councilPage('https://www.council.jeju.kr/broadcast/schedule.do?act=view&seq=7010&extra=1'),
@@ -13,6 +13,8 @@ test('council parser separates public HLS and YouTube and ignores inactive page 
   assert.equal(parseCouncilPlayer(hls).resolved_kind, 'hls');
   const replay = '<source src="https://vod.council.jeju.kr/vod/_definst_//2026/455/20261021_2_gyo/playlist.m3u8" type="application/x-mpegURL" />';
   assert.equal(parseCouncilPlayer(replay).media_url, 'https://vod.council.jeju.kr/vod/_definst_//2026/455/20261021_2_gyo/playlist.m3u8');
+  const event = 'https://vod.council.jeju.kr/vod/_definst_//2026/jeong/20261222_bok/playlist.m3u8';
+  assert.equal(parseCouncilPlayer('<source src="' + event + '" />').media_url, event); assert.equal(councilReplay(event), event);
   assert.throws(() => parseCouncilPlayer('<source src="https://vod.council.jeju.kr/vod/_definst_/../secret/playlist.m3u8">'));
   const youtube = '<iframe src="https://www.youtube.com/embed/k349Q6iyR_0?si=test"></iframe>';
   assert.equal(parseCouncilPlayer(youtube).video_id, 'k349Q6iyR_0');

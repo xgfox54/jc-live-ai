@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missingRanges, speechClusters, stretchPlacement, recessCuts, announcedResume, wallClock } from '../src/replay-recovery.mjs';
+import { findReplay, missingRanges, speechClusters, stretchPlacement, recessCuts, announcedResume, wallClock } from '../src/replay-recovery.mjs';
 import { airTimes } from '../src/broadcast-registry.mjs';
 
 const at = text => Date.parse('2026-11-26T' + text + ':00+09:00');
@@ -9,6 +9,17 @@ test('missing replay parts leave out covered time and parts under 20 seconds', (
   assert.deepEqual(missingRanges(600_000, [[0, 100_000], [110_000, 300_000], [290_000, 400_000]]), [[400_000, 600_000]]);
   assert.deepEqual(missingRanges(600_000, []), [[0, 600_000]]);
   assert.deepEqual(missingRanges(600_000, [[-5_000, 700_000]]), []);
+});
+
+test('the replay of a forum is found by its title on the same date and time', async () => {
+  const media = 'https://vod.council.jeju.kr/vod/_definst_//2026/jeong/20261222_bok/playlist.m3u8';
+  const row = (date, title, seq) => '<tr><td>1</td><td>13대</td><td>' + date + '</td><td> </td><td>기타회의</td><td></td><td>' + title + '</td><td><a href="/broadcast/broad.do?act=view&amp;seq=' + seq + '">방송보기</a></td><td></td></tr>';
+  const fetchHtml = async url => url.includes('seq=') ? '<li><b>일시 :</b> 2026-12-22 14:00</li><source src="' + media + '" />'
+    : '<table>' + row('2026-12-22', '다른 행사', 1) + row('2026-12-22', '「돌봄 인증제」 정책토론회', 2) + row('2026-12-21', '돌봄 인증제 정책토론회', 3) + '</table>';
+  const record = { title: '0차 돌봄 인증제 정책토론회', scheduled_at: '2026-12-22 14:00' };
+  assert.deepEqual(await findReplay(record, { fetchHtml }), { media_url: media, page_url: 'https://www.council.jeju.kr/broadcast/broad.do?act=view&seq=2' });
+  assert.equal(await findReplay({ ...record, scheduled_at: '2026-12-22 10:00' }, { fetchHtml }), null);
+  assert.equal(await findReplay({ ...record, title: '0차' }, { fetchHtml }), null);
 });
 
 test('speech after an hour of recess forms its own stretch', () => {

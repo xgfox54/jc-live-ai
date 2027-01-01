@@ -108,6 +108,21 @@ test('cached batch notes with a number from another segment of the same batch ar
   assert.equal(f.registry.summary(f.id).items[0].text, '예산 100원 안건 논의');
 });
 
+test('a meeting without a grounded summary is not started again until its sentences change; other failures retry', async t => {
+  const f = fixture(t); f.add('감사합니다.'); f.publish(); f.ai.saveSettings({ provider: 'proxy', model: 'fixture', automatic: true }); let calls = 0;
+  const age = () => { const job = f.review.get('job:' + f.id); f.review.save('job:' + f.id, { ...job, ended_ms: Date.now() - 700_000 }); };
+  f.ai.requestText = async () => { calls++; throw new Error('연결 실패'); };
+  assert.equal(f.review.auto(), true); await f.review.pending; age();
+  f.ai.requestText = async () => { calls++; return JSON.stringify({ summary: [], decisions: [], proposals: [], actions: [], numbers: [], open_questions: [] }); };
+  clearImmediate(f.review.wakeup); f.review.wakeup = null;
+  assert.equal(f.review.auto(), true); await f.review.pending; clearImmediate(f.review.wakeup); f.review.wakeup = null;
+  const job = f.review.get('job:' + f.id); assert.equal(job.phase, 'failed'); assert.equal(job.settled, true); const made = calls; age();
+  assert.equal(f.review.auto(), false); assert.equal(calls, made); assert.equal(f.review.summaryStage(f.id), 'awaiting_text');
+  f.add('다음 안건을 논의합니다.', 1000); f.publish(); clearImmediate(f.review.wakeup); f.review.wakeup = null;
+  f.ai.requestText = async messages => answer(messages);
+  assert.equal(f.review.auto(), true); await f.review.pending; assert.equal(f.review.get('job:' + f.id).phase, 'completed');
+});
+
 test('search reaches older than browser cache, matches both text versions and keeps literal query characters', t => {
   const f = fixture(t); const first = f.add('이전 기록 특별검색어 100%_');
   for (let i = 0; i < 250; i++) f.add('뒤에 저장된 발언 ' + i, (i + 1) * 1000);

@@ -31,7 +31,7 @@ const officialMinutes = value => {
 };
 // Official council replay playlists only; src/council.mjs councilReplay uses the same path rule.
 // Meetings held between sessions are filed under the session number with END ("/2026/455END/20261105_3_moon/").
-export const REPLAY_PATH = /^\/vod\/_definst_\/\/?\d{4}\/\d{1,4}(?:END)?\/[A-Za-z0-9_-]+\/playlist\.m3u8$/;
+export const REPLAY_PATH = /^\/vod\/_definst_\/\/?\d{4}\/(?:\d{1,4}(?:END)?|[a-z]{2,20})\/[A-Za-z0-9_-]+\/playlist\.m3u8$/;
 const replayUrl = value => {
   let url;
   try { url = new URL(str(value, 1000)); } catch { fail(); }

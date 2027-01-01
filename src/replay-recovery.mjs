@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { HttpError } from './validate.mjs';
 import { councilHtml, councilMetadata } from './official-directory.mjs';
-import { ARCHIVE_URL, parseCouncilArchive } from './council-archive.mjs';
+import { ARCHIVE_URL, parseCouncilArchive, eventName } from './council-archive.mjs';
 import { parseCouncilPlayer, councilReplay, downloadReplayAudio } from './council.mjs';
 import { normalize } from './committees.mjs';
 import { agendaPrompt } from './agenda-prompt.mjs';
@@ -112,12 +112,13 @@ export function wallClock({ length_ms, cuts = [], start_ms, end_ms = null, spans
   }
   return pieces;
 }
-// The replay of the meeting in the council archive: same date and committee, and the detail page's 일시 equal to the schedule.
+// The replay of the meeting in the council archive: same date and committee (the title for a forum without one), and the detail page's 일시 equal to the schedule.
 export async function findReplay(record, { fetchHtml = councilHtml, signal } = {}) {
   if (record.replay_url) return { media_url: councilReplay(record.replay_url), page_url: record.replay_page ?? null };
   const date = String(record.scheduled_at ?? '').slice(0, 10); const committee = normalize(record.committee ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !committee) return null;
-  const rows = parseCouncilArchive(await fetchHtml(ARCHIVE_URL, signal)).filter(row => row.date === date && normalize(row.title) === committee);
+  const event = committee ? null : eventName(record.title);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(committee || event)) return null;
+  const rows = parseCouncilArchive(await fetchHtml(ARCHIVE_URL, signal)).filter(row => row.date === date && (event ? eventName(row.title) === event : normalize(row.title) === committee));
   for (const row of rows) {
     const html = await fetchHtml(row.page_url, signal);
     if (councilMetadata(html).scheduled_at.replace(/\s+/g, ' ').trim() !== String(record.scheduled_at).trim()) continue;
