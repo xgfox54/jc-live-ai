@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
-import { basename } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from './validate.mjs';
+import { recognizerModel } from './engine.mjs';
 
 const defaults = { chunkSeconds: 10, queueChunks: 12, silenceRms: 0, recordAudio: true, maxRecordingBytes: 1382400000, interim: false };
 export function settingsView(config) {
   return { editable: Object.fromEntries(Object.keys(defaults).map(key => [key, config[key] ?? defaults[key]])),
-    engine: { device: config.device, beam: config.beam, batch: config.batch, model: basename(config.model ?? ''), manual: config.manualMode === true } };
+    engine: { device: config.device, beam: config.recognizer === 'cohere' ? 1 : config.beam, batch: config.batch, model: recognizerModel(config), manual: config.manualMode === true } };
 }
 export function saveSettings(context, changes) {
   changes = { interim: context.config.interim ?? false, ...changes };

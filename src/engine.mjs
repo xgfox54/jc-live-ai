@@ -1,9 +1,28 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
+import { basename, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { boundedLog } from './bounded-log.mjs';
 
 const unavailable = message => Object.assign(new Error(message), { code: 'ENGINE_UNAVAILABLE' });
+const filled = value => typeof value === 'string' && value.trim() !== '';
+// config.recognizer selects the transcription worker at engine start: 'whisper' (default; config.worker and config.model) or
+// 'cohere' (config.cohere). Both speak the same line protocol, so changing this one value and restarting the engine goes back.
+export function checkRecognizer(config) {
+  const recognizer = config.recognizer ?? 'whisper';
+  if (!['whisper', 'cohere'].includes(recognizer)) throw new Error('Invalid recognizer');
+  if (recognizer === 'cohere' && !['python', 'directory', 'model'].every(key => filled(config.cohere?.[key])))
+    throw new Error('The cohere recognizer needs cohere.python, cohere.directory and cohere.model');
+  return recognizer;
+}
+export const recognizerModel = config => basename((config.recognizer === 'cohere' ? config.cohere?.model : config.model) ?? '');
+export function recognizerCommand(config) {
+  if (checkRecognizer(config) === 'cohere') return { command: config.cohere.python, args: ['-I', '-B', '-u', '-X', 'utf8',
+    fileURLToPath(new URL('../worker/cohere_worker.py', import.meta.url)), resolve(config.cohere.directory), resolve(config.cohere.model), config.device] };
+  return { command: config.worker, args: [config.model, String(config.beam), config.device, ...(config.flashAttention === true ? ['flash'] : [])] };
+}
+// Runs the worker selected by config.recognizer. The name dates from when Whisper was the only one.
 export class WhisperEngine {
   constructor(config) {
     this.config = config; this.ready = false; this.pending = null; this.metadata = null;
@@ -13,9 +32,8 @@ export class WhisperEngine {
     if (this.stopping) throw unavailable('Engine stopped');
     const started = Date.now();
     this.log?.end(); this.log = boundedLog(this.config.engineLog);
-    const child = spawn(this.config.worker, [this.config.model, String(this.config.beam), this.config.device,
-      ...(this.config.flashAttention === true ? ['flash'] : [])],
-      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+    const { command, args } = recognizerCommand(this.config);
+    const child = spawn(command, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
     this.child = child;
     child.stderr.pipe(this.log);
     const ready = new Promise((resolve, reject) => {

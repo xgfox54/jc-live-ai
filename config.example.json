@@ -3,8 +3,14 @@
   "database": "data/live.sqlite",
   "tokenFile": "data/access.secret",
   "engineLog": "data/engine.log",
+  "recognizer": "whisper",
   "worker": "bin/cuda/jc-live-worker.exe",
   "model": "models/ggml-large-v3-turbo-q8_0.bin",
+  "cohere": {
+    "python": "python",
+    "directory": "bin/cohere",
+    "model": "models/cohere-transcribe-2.0-Q8_0.gguf"
+  },
   "device": "gpu",
   "beam": 2,
   "batch": 1,

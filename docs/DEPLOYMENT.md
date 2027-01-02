@@ -13,8 +13,9 @@ GitLab 원격(gitlab.aigov.go.kr)은 2026-10-24 이후 사용하지 않았고 20
 | 항목 | 위치·조건 |
 |---|---|
 | Node.js | 24.22.1 이상 25 미만 |
-| 전사 모델 | models/ggml-small-q5_1.bin |
-| 전사 워커 | bin/cuda/jc-live-worker.exe (CUDA, 기본) 또는 bin/jc-live-worker.exe (Vulkan) |
+| 전사 모델(Whisper) | models/ggml-large-v3-turbo-q8_0.bin |
+| 전사 워커(Whisper) | bin/cuda/jc-live-worker.exe (CUDA, 기본) 또는 bin/jc-live-worker.exe (Vulkan) |
+| 전사 모델(Cohere) | models/cohere-transcribe-2.0-Q8_0.gguf, 실행 라이브러리 bin/cohere. 설치와 전환은 [전사 모델 문서](COHERE-TRANSCRIBE.md) |
 | FFmpeg | bin/ffmpeg.exe |
 | yt-dlp | bin/yt-dlp.exe |
 | cloudflared | bin/cloudflared/cloudflared.exe. 데스크톱은 이 파일이 없으면 C:\Program Files (x86)\cloudflared의 설치본 사용 |

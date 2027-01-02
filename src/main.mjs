@@ -3,7 +3,7 @@ import { resolve, dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { Store } from './store.mjs';
-import { EnginePool } from './engine.mjs';
+import { EnginePool, checkRecognizer } from './engine.mjs';
 import { Scheduler } from './scheduler.mjs';
 import { FileInputs } from './files.mjs';
 import { createService } from './server.mjs';
@@ -30,7 +30,8 @@ if (typeof config.speechGate !== 'boolean') throw new Error('Invalid speech gate
 if (process.argv.includes('--manual')) { config.manualMode = true; delete config.cloudSyncFile; delete config.cloudSyncFiles; }
 if (![5, 10].includes(config.chunkSeconds) || !Number.isInteger(config.queueChunks)
   || config.queueChunks < 2 || config.queueChunks > 24) throw new Error('Invalid chunk or queue configuration');
-if (config.batch !== 1) throw new Error('This whisper-rs adapter supports batch 1 only');
+if (config.batch !== 1) throw new Error('The transcription workers support batch 1 only');
+checkRecognizer(config);
 if (!['cpu', 'gpu'].includes(config.device)) throw new Error('Invalid device');
 if (!Number.isInteger(config.beam) || config.beam < 1 || config.beam > 8) throw new Error('Invalid beam');
 if (config.workers !== undefined && (!Number.isInteger(config.workers) || config.workers < 1 || config.workers > 4)) throw new Error('Invalid worker count');

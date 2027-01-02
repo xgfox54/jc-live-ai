@@ -130,6 +130,96 @@
       "path": "bin/cuda/jc-live-worker.exe",
       "bytes": 91655168,
       "sha256": "67709f433d5af6f4bab059b9e710c9c8874f7ad01bb197ec3bae7ba862ec75ef"
+    },
+    {
+      "path": "models/cohere-transcribe-2.0-Q8_0.gguf",
+      "bytes": 2352361856,
+      "sha256": "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"
+    },
+    {
+      "path": "bin/cohere/lib/contract.json",
+      "bytes": 125,
+      "sha256": "fea95537602baea4f855dee07864e39b47aed8942ea28f5968cdf208dda81a0d"
+    },
+    {
+      "path": "bin/cohere/lib/cublas64_12.dll",
+      "bytes": 102518272,
+      "sha256": "52ce5ba0ec5327d39be6021f0f9362d2ed4d64d7206f9b5afc06398d827b8e82"
+    },
+    {
+      "path": "bin/cohere/lib/cublasLt64_12.dll",
+      "bytes": 668673536,
+      "sha256": "71705a7cf0923f4ab034d0d2620bbfc989ff669ac3d79f868b7a7c597ca559c5"
+    },
+    {
+      "path": "bin/cohere/lib/cudart64_12.dll",
+      "bytes": 583680,
+      "sha256": "760c38928bbe5759f7b31ed6692599eb7ec83cedd5702e84c2b72028a89837e1"
+    },
+    {
+      "path": "bin/cohere/lib/ggml-base.dll",
+      "bytes": 712192,
+      "sha256": "d8f06a0a82bd0f899d42876c54aca52e1d794bb22bea2850e9d571c275313889"
+    },
+    {
+      "path": "bin/cohere/lib/ggml-cpu.dll",
+      "bytes": 862208,
+      "sha256": "a0fabf134cb7d755534ae552f8cebd113c0f7a2947d8e5721e43db0b74eea09f"
+    },
+    {
+      "path": "bin/cohere/lib/ggml-cuda.dll",
+      "bytes": 261259264,
+      "sha256": "e2ec487def48f15f1993c8a562efdf588455f7f66a118538859949b5e0ef866b"
+    },
+    {
+      "path": "bin/cohere/lib/ggml-vulkan.dll",
+      "bytes": 43355648,
+      "sha256": "a3539192f8c4635b41f5196892a70cf0fed35a738164333f1e7a8f5945807545"
+    },
+    {
+      "path": "bin/cohere/lib/ggml.dll",
+      "bytes": 61440,
+      "sha256": "83dd7e54f74daba793064e72e16773006fc6cdd06cdf65b722e92b5eac4b5583"
+    },
+    {
+      "path": "bin/cohere/lib/transcribe.dll",
+      "bytes": 2636288,
+      "sha256": "d9234957f00818c099453f0eb900de385fd12a236349ec602755703cbc82c50a"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/errors.py",
+      "bytes": 6594,
+      "sha256": "32d11b3e9b5846bd8c108aff09edc4ac64018d89e62d326a939fe229a87358fc"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/py.typed",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/_abi.py",
+      "bytes": 3236,
+      "sha256": "8f98f6015353b6851d5b6003fe3a57925ee9b1a393ca488552d945254d03c8b0"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/_generated.py",
+      "bytes": 48589,
+      "sha256": "849466d88b60a8eac0bf2b1c0bd66082ed67ca2f7ffcc8e3f9dc13344b920b1e"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/_library.py",
+      "bytes": 15629,
+      "sha256": "cce7021c4cd3c2a27fdf9625646d2e0db9ac2f6442a8ac5722f97a94d1d3e7b1"
+    },
+    {
+      "path": "bin/cohere/python/transcribe_cpp/__init__.py",
+      "bytes": 118686,
+      "sha256": "b3f6824e38d099e803e9bd46e8c78c55f2b604a6ecfa2a5f65d3c7b1d6276891"
+    },
+    {
+      "path": "models/ggml-large-v3-turbo-q8_0.bin",
+      "bytes": 874188075,
+      "sha256": "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1"
     }
   ]
 }

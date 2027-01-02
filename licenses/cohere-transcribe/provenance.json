@@ -1,0 +1,35 @@
+[
+  {
+    "name": "cohere-transcribe-2.0-Q8_0.gguf",
+    "license": "Apache-2.0",
+    "model": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+    "model_commit": "2562dea",
+    "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/main/cohere-transcribe-2.0-Q8_0.gguf",
+    "sha256": "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca",
+    "note": "GGUF conversion and 8-bit quantization of the original weights by handy-computer"
+  },
+  {
+    "name": "transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz",
+    "license": "MIT",
+    "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-windows-x86_64-cuda.tar.gz",
+    "sha256": "6478edc9fba3c0be3b7c8b53a657624175b61a10acbc3680ec4507f70f855246"
+  },
+  {
+    "name": "transcribe_cpp-0.6.0-py3-none-any.whl",
+    "license": "MIT",
+    "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe_cpp-0.6.0-py3-none-any.whl",
+    "sha256": "ff3d52a1ae704163a5340ff19c92842b8a9906ca44e1d87e4c5c2178b596d85f"
+  },
+  {
+    "name": "nvidia_cuda_runtime_cu12-12.9.79-py3-none-win_amd64.whl",
+    "license": "NVIDIA CUDA Toolkit EULA (not distributed in this repository)",
+    "url": "https://pypi.org/project/nvidia-cuda-runtime-cu12/12.9.79/",
+    "sha256": "8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891"
+  },
+  {
+    "name": "nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl",
+    "license": "NVIDIA CUDA Toolkit EULA (not distributed in this repository)",
+    "url": "https://pypi.org/project/nvidia-cublas-cu12/12.9.2.10/",
+    "sha256": "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661"
+  }
+]

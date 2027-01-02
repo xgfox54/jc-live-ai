@@ -1,11 +1,12 @@
 // Real-time 8-stream test of the production pipeline (engine pool, scheduler, live diarization, live AI correction)
 // fed from accuracy-set recordings at 1 s per second. Uses its own database; nothing is published.
-// Usage: node scripts/latency/live8.mjs <set-dir> <out-dir> <minutes> model=<ai model> [glossary=<file>]
+// Usage: node scripts/latency/live8.mjs <set-dir> <out-dir> <minutes> model=<ai model> [recognizer=whisper|cohere] [loop=1] [glossary=<file>]
+// loop=1 repeats each recording until the time is over, so every stream lasts the whole test; text scores then mean nothing.
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import os from 'node:os';
 import { Store } from '../../src/store.mjs';
-import { EnginePool } from '../../src/engine.mjs';
+import { EnginePool, recognizerModel } from '../../src/engine.mjs';
 import { Scheduler } from '../../src/scheduler.mjs';
 import { LiveDiarization } from '../../src/live-diarization.mjs';
 import { BroadcastRegistry } from '../../src/broadcast-registry.mjs';
@@ -21,6 +22,7 @@ if (await access(join(out, 'live.sqlite')).then(() => true, () => false)) throw 
 const base = JSON.parse(await readFile('config.local.json', 'utf8'));
 const config = { ...base, database: join(out, 'live.sqlite'), engineLog: join(out, 'engine.log'), worker: options.worker ?? 'bin/jc-live-worker-next.exe',
   model: options.asr ?? 'models/ggml-large-v3-turbo-q8_0.bin', workers: Number(options.workers ?? 2), segmentSeconds: (options.seg ?? '6,8').split(',').map(Number),
+  recognizer: options.recognizer ?? 'whisper', diarizationLog: join(out, 'diarization.log'), speechGate: true,
   decode: { no_timestamps: false }, beam: 2, queueChunks: 12, silenceRms: 0, adminToken: 'a'.repeat(64) };
 const manifest = JSON.parse(await readFile(join(set, 'manifest.json'), 'utf8')).slice(0, Number(options.streams ?? 8));
 const speakerGlossary = options.glossary ? JSON.parse(await readFile(options.glossary, 'utf8')) : {};
@@ -32,6 +34,11 @@ ai.saveSettings({ model: options.model, refine_model: options.refine ?? '', auto
 const live = new LiveCorrection({ store, registry, ai, hedgeMs: Number(options.hedge ?? 3500) });
 clearInterval(ai.timer);
 await engine.start(); await scheduler.diarizer?.start();
+const length = minutes * 60 * 32000;
+const recording = async item => {
+  const pcm = await readFile(join(set, item.pcm)); if (options.loop !== '1' || pcm.length >= length) return pcm;
+  return Buffer.concat(Array(Math.ceil(length / pcm.length)).fill(pcm)).subarray(0, length);
+};
 const streams = [];
 for (const [index, item] of manifest.entries()) {
   const committee = committees.find(c => item.title.replace(/\s+/g, '').includes(c.name));
@@ -40,7 +47,7 @@ for (const [index, item] of manifest.entries()) {
   const stream = { stream_id, name: item.title, kind: 'file' };
   const session = scheduler.start(stream); const broadcastId = registry.attach(stream, session);
   registry.save({ ...registry.get(broadcastId), speaker_glossary: speakerGlossary[item.fidx] ?? [] });
-  streams.push({ ...item, stream_id, session_id: session.session_id, broadcastId, audio: await readFile(join(set, item.pcm)), seq: 0 });
+  streams.push({ ...item, stream_id, session_id: session.session_id, broadcastId, audio: await recording(item), seq: 0 });
 }
 const begin = Date.now(); const end = begin + minutes * 60_000; const samples = [];
 let tick = 0; let cpuPrev = os.cpus();
@@ -98,7 +105,7 @@ const accuracy = streams.map(s => {
     public: cer(cut, publicText, { trim: 60 }), raw: cer(cut, rawText, { trim: 60 }), view: cer(cut, viewText, { trim: 60 }) };
 });
 const pooled = key => { let e = 0; let n = 0; for (const a of accuracy) { const x = a[key]; e += x.substitutions + x.insertions + x.deletions; n += x.reference_chars - x.excluded_deletions; } return 1 - e / n; };
-const summary = { started: new Date(begin).toISOString(), minutes, streams: streams.length, config: { model: config.model, workers: config.workers, segmentSeconds: config.segmentSeconds,
+const summary = { started: new Date(begin).toISOString(), minutes, streams: streams.length, config: { recognizer: config.recognizer, model: recognizerModel(config), workers: config.workers, segmentSeconds: config.segmentSeconds,
   ai: options.model, refine: options.refine ?? null, hedge_ms: live.hedgeMs }, raw_latency_ms: stat(raw), public_latency_ms: stat(latency),
   replaced_latency_ms: stat(replaced), replaced_within_view: replaced.filter(value => value <= viewDelay).length, unpublished, live: live.metrics,
   scheduler: { jobs: scheduler.metrics.jobs, gaps: scheduler.metrics.gaps, errors: scheduler.metrics.errors },
