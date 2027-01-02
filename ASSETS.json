@@ -13,8 +13,13 @@
     },
     {
       "path": "bin/yt-dlp.exe",
-      "bytes": 17880111,
-      "sha256": "33121d192d706e62f684a06f80918e3f3a8ba52ac3a65213b6951c39c7d9f555"
+      "bytes": 23676803,
+      "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6"
+    },
+    {
+      "path": "bin/cloudflared/cloudflared.exe",
+      "bytes": 56006800,
+      "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264"
     },
     {
       "path": "bin/jc-live-worker.exe",

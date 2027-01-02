@@ -906,6 +906,21 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 데스크톱 엔진 08:44:25 종료, 08:44:42 준비. 랩탑 파일 8개 해시 일치, 관련 시험 26개 통과. 이전 파일은 jc-live-source\engine-src-before-20270102.zip.
 - 롤백 순서: 엔진을 먼저 되돌린 뒤 Worker. 반대로 하면 복구한 회의록 게시가 거절될 수 있음.
 
+## 2027-01-02 yt-dlp와 cloudflared 업데이트
+
+| 항목 | 데스크톱 | 랩탑 |
+|---|---|---|
+| yt-dlp | 2026.10.21에서 2026.12.12 | 2026.10.21에서 2026.12.12 |
+| cloudflared | 2026.10.4에서 2026.12.2 | 2026.10.7에서 2026.12.2 |
+| 이전 파일 | bin/backup-20270102/yt-dlp-2026.10.21.exe, C:\Program Files (x86)\cloudflared 설치본 | bin/backup-20270102의 yt-dlp-2026.10.21.exe, cloudflared-old.exe |
+
+- 파일 확인: 두 파일의 SHA-256이 GitHub 릴리스 값과 일치. yt-dlp 해시 목록은 GPG 서명, cloudflared는 Cloudflare 코드 서명 확인.
+- 교체 전 비교: 엔진과 같은 인자로 채널 목록, 음원 주소, 방송 처음부터 받기, 영상 음원 내려받기를 두 yt-dlp 버전으로 실행. 모두 성공. 공개 뉴스 생방송 1개로 시험했고 의회 방송 수집은 미시험.
+- 데스크톱 시작 스크립트 변경: scripts/start-cloudflare.ps1이 bin/cloudflared/cloudflared.exe를 먼저 사용. 관리자 권한 없이 교체하기 위한 변경. Program Files 설치본은 2026.10.4 그대로.
+- 데스크톱 터널 교체: 새 cloudflared를 지표 포트 20243으로 먼저 연결하고 이전 프로세스를 종료. 교체 중 처리 기기 desktop 유지, 엔진 재시작 없음.
+- 랩탑 터널 교체: 이전 프로세스 종료 48초 뒤 연결 4개 확인. 이후 대기 점검의 laptop_path ok.
+- 롤백: 이전 파일을 원래 이름으로 복사. 데스크톱 cloudflared는 bin/cloudflared/cloudflared.exe를 다른 폴더로 옮긴 뒤 터널 프로세스 종료. 감시 작업이 2분 안에 설치본으로 다시 시작.
+
 ## 공식 참고 자료
 
 - https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/

@@ -154,7 +154,10 @@ $taskExisting = if (Test-Path (Join-Path $taskRoot 'data/cloudflare-tunnel.pid')
 $taskTunnel = if ($taskExisting) { Get-CimInstance Win32_Process -Filter "ProcessId=$taskExisting" } else { $null }
 if (-not $taskTunnel -or $taskTunnel.CommandLine -notlike '*data\jc-live-tunnel.secret*') {
   Save-JcRunLog 'cloudflare-tunnel.out.log'; Save-JcRunLog 'cloudflare-tunnel.err.log'
-  $taskTunnel = Start-Process -FilePath 'C:\Program Files (x86)\cloudflared\cloudflared.exe' -ArgumentList @('tunnel','--no-autoupdate','--loglevel','warn','--metrics','127.0.0.1:20242','--protocol','quic','run','--token-file',$taskToken) -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskRoot 'data/cloudflare-tunnel.out.log') -RedirectStandardError (Join-Path $taskRoot 'data/cloudflare-tunnel.err.log') -PassThru
+  # The copy in bin/cloudflared comes first, as on the laptop (scripts/standby/ensure-standby.ps1); it is updated without administrator rights.
+  $taskCloudflared = Join-Path $taskRoot 'bin\cloudflared\cloudflared.exe'
+  if (-not (Test-Path -LiteralPath $taskCloudflared)) { $taskCloudflared = 'C:\Program Files (x86)\cloudflared\cloudflared.exe' }
+  $taskTunnel = Start-Process -FilePath $taskCloudflared -ArgumentList @('tunnel','--no-autoupdate','--loglevel','warn','--metrics','127.0.0.1:20242','--protocol','quic','run','--token-file',$taskToken) -WorkingDirectory $taskRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskRoot 'data/cloudflare-tunnel.out.log') -RedirectStandardError (Join-Path $taskRoot 'data/cloudflare-tunnel.err.log') -PassThru
   $taskTunnel.Id | Set-Content (Join-Path $taskRoot 'data/cloudflare-tunnel.pid')
 }
 if ($Watchdog) { Set-Content -LiteralPath $taskLog -Value ('JC-LIVE watchdog: ' + $(if ($taskStartEngine) { 'restarted: ' + $taskReason } else { $taskDecision })) }

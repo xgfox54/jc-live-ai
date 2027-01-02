@@ -17,10 +17,11 @@ GitLab 원격(gitlab.aigov.go.kr)은 2026-10-24 이후 사용하지 않았고 20
 | 전사 워커 | bin/cuda/jc-live-worker.exe (CUDA, 기본) 또는 bin/jc-live-worker.exe (Vulkan) |
 | FFmpeg | bin/ffmpeg.exe |
 | yt-dlp | bin/yt-dlp.exe |
+| cloudflared | bin/cloudflared/cloudflared.exe. 데스크톱은 이 파일이 없으면 C:\Program Files (x86)\cloudflared의 설치본 사용 |
 | GPU | CUDA 13.3 이상 지원 NVIDIA 드라이버(CUDA 워커) 또는 Vulkan 지원 드라이버 |
 | 실행 설정 | config.example.json을 config.local.json으로 복사 |
 
-모델·실행 파일은 별도 관리. 기존 승인된 JC-LIVE 실행 자산을 해당 위치에 복사하거나 신뢰하는 공식 배포 경로에서 준비. 기준 해시는 저장소의 ASSETS.json, yt-dlp 출처는 licenses/yt-dlp/provenance.json 참조. 다른 버전의 자산 사용 시 실제 실행 검증과 출처 기록 필요.
+모델·실행 파일은 별도 관리. 기존 승인된 JC-LIVE 실행 자산을 해당 위치에 복사하거나 신뢰하는 공식 배포 경로에서 준비. 기준 해시는 저장소의 ASSETS.json, yt-dlp 출처는 licenses/yt-dlp/provenance.json 참조. cloudflared는 GitHub cloudflare/cloudflared 릴리스의 cloudflared-windows-amd64.exe 사용. 다른 버전의 자산 사용 시 실제 실행 검증과 출처 기록 필요.
 
 Windows 시작 스크립트는 `bin/node/node.exe` 우선 사용. 해당 파일이 없으면 PATH의 Node 사용. 지원 버전 미달 시 서비스 시작 차단. 테스트는 `bin/node/node.exe --test test/*.test.mjs`, 자동 방송 탐색·클라우드 동기화를 시작하지 않는 수동 실행은 `scripts/start-live.ps1 -Manual` 사용. 시스템 전체 Node 설치는 별도 관리.
 
