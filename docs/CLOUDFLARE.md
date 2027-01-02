@@ -921,6 +921,16 @@ Cloudflare 회의록 게시 중단 원인과 조치:
 - 랩탑 터널 교체: 이전 프로세스 종료 48초 뒤 연결 4개 확인. 이후 대기 점검의 laptop_path ok.
 - 롤백: 이전 파일을 원래 이름으로 복사. 데스크톱 cloudflared는 bin/cloudflared/cloudflared.exe를 다른 폴더로 옮긴 뒤 터널 프로세스 종료. 감시 작업이 2분 안에 설치본으로 다시 시작.
 
+## 2027-01-03 전사 모델 전환
+
+- 데스크톱 전사 모델을 Whisper large-v3-turbo에서 Cohere Transcribe 2(2B, Q8_0)로 전환. 커밋 75cef5c, 설정 recognizer 값 cohere.
+- 전환 04:03:12 종료, 04:03:25 준비. 되돌리기 연습으로 Whisper 전환(04:04:44 종료, 04:04:54 준비) 뒤 Cohere로 복귀(04:05:02 종료, 04:05:26 준비). 수집 중인 방송 없음.
+- 확인: 화자 구분 준비, 처리 기기 desktop, 공개 사이트 점검 92개 통과, 전체 시험 521개 중 520개 통과와 1개 건너뜀.
+- 실제 회의 확인 전. 첫 회의에서 30분 이상 수집, 지연, 화자 구분, 숫자와 이름, 공개 화면 확인 필요. 전사 중단, 음성 누락, 지연 증가가 보이면 Whisper로 되돌림.
+- 랩탑은 Whisper 유지. 첫 회의 확인 뒤 같은 판 반영 예정.
+- 시험 결과, 설치, 되돌리기 절차는 [전사 모델 문서](COHERE-TRANSCRIBE.md) 참조.
+- 2027-01-02 19:18과 19:19 엔진 재시작 2회: Cohere를 CPU로 시험하던 중 게임과 겹쳐 엔진 응답이 늦어지자 감시 작업이 재시작. 수집 중인 방송 없음.
+
 ## 공식 참고 자료
 
 - https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
